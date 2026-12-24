@@ -11,7 +11,7 @@ import (
 func TestRoundTrip(t *testing.T) {
 	cost := 0.01
 	for _, m := range []Message{
-		{Type: Hello, Version: Version, Runner: "this computer", OS: "darwin/arm64", CLIs: []string{"claude"},
+		{Type: Hello, Version: Version, Runner: "this computer", Computer: "desk.local", Build: "v1", OS: "darwin/arm64", CLIs: []string{"claude"},
 			Agents: []Agent{{Name: "Elliot", CLI: "claude", Model: "haiku"}}, Runs: []string{"1"}},
 		{Type: Run, RunID: "1", Agent: "Elliot", Conversation: "c", Text: "안녕하세요"},
 		{Type: Accepted, RunID: "1", Delivery: Queued},

@@ -11,6 +11,7 @@ import (
 
 	"github.com/brennanMKE/Shotcaller/internal/hub"
 	"github.com/brennanMKE/Shotcaller/internal/local"
+	"github.com/brennanMKE/Shotcaller/internal/pairing"
 	"github.com/brennanMKE/Shotcaller/internal/protocol"
 	"github.com/brennanMKE/Shotcaller/internal/runner"
 )
@@ -19,6 +20,7 @@ import (
 // comes with the app.
 type agents struct {
 	hub          *hub.Hub
+	paired       *pairing.Store // runners on other computers
 	conversation string
 	settings     string // the local runner's settings file
 	server       *http.Server
@@ -30,8 +32,9 @@ type agents struct {
 }
 
 // startAgents listens on this computer only, and starts the runner bin. dir
-// holds the settings. onChange is called when Status has something new.
-func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id, step string)) (*agents, error) {
+// holds the settings. onChange is called when Status has something new, and
+// emit sends the page any other event.
+func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id, step string), emit func(event string, data any)) (*agents, error) {
 	key := rand.Text() // for this launch
 	a := &agents{conversation: rand.Text(), settings: filepath.Join(dir, "runner.json"), stopped: make(chan struct{})}
 	changed := func() {
@@ -41,9 +44,14 @@ func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id
 		onChange()
 	}
 	var err error
-	if a.hub, err = hub.New(hub.Options{Key: key, OnChange: changed, OnStep: onStep}); err != nil {
+	if a.paired, err = pairing.Open(filepath.Join(dir, "runners.json")); err != nil {
 		return nil, err
 	}
+	a.hub, err = hub.New(hub.Options{Key: key, OnChange: changed, OnStep: onStep, Identify: a.paired.Identify, OnHello: a.noteHello})
+	if err != nil {
+		return nil, err
+	}
+	a.paired.Reserved = a.names
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -63,9 +71,10 @@ func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id
 	return a, nil
 }
 
+// online says whether the local runner is.
 func (a *agents) online() bool {
 	for _, r := range a.hub.Runners() {
-		if r.Online {
+		if r.ID == hub.Local && r.Online {
 			return true
 		}
 	}

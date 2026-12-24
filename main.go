@@ -72,7 +72,8 @@ func run() error {
 		events := application.Get().Event
 		return startAgents(bin, dir, hide,
 			func() { events.Emit("agents") },
-			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) })
+			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) },
+			func(event string, data any) { events.Emit(event, data) })
 	}
 	if *reportPath != "" {
 		start = nil // the audio check needs no agents

@@ -75,12 +75,14 @@ type Message struct {
 	Type Type `json:"type"`
 
 	// hello
-	Version int      `json:"version,omitempty"`
-	Runner  string   `json:"runner,omitempty"`
-	OS      string   `json:"os,omitempty"`
-	CLIs    []string `json:"clis,omitempty"`
-	Agents  []Agent  `json:"agents,omitempty"`
-	Runs    []string `json:"runs,omitempty"` // not finished, or not yet confirmed
+	Version  int      `json:"version,omitempty"`
+	Runner   string   `json:"runner,omitempty"`
+	Computer string   `json:"computer,omitempty"`
+	Build    string   `json:"build,omitempty"` // the runner program's version
+	OS       string   `json:"os,omitempty"`
+	CLIs     []string `json:"clis,omitempty"`
+	Agents   []Agent  `json:"agents,omitempty"`
+	Runs     []string `json:"runs,omitempty"` // not finished, or not yet confirmed
 
 	// every message about a run
 	RunID string `json:"run_id,omitempty"`
@@ -105,6 +107,15 @@ type Message struct {
 
 // ErrVersion means the other side speaks another version.
 var ErrVersion = errors.New("incompatible protocol version")
+
+// Mismatch tells a person what to do about two versions that don't match.
+func Mismatch(app, runner int) string {
+	older := "runner"
+	if app < runner {
+		older = "app"
+	}
+	return fmt.Sprintf("the app and the runner do not work together: update the %s (protocol version: app %d, runner %d)", older, app, runner)
+}
 
 // Encode checks a message and returns its JSON.
 func Encode(m Message) ([]byte, error) {
@@ -131,7 +142,8 @@ func (m Message) check() error {
 		name, value string
 		max         int
 	}{
-		{"runner", m.Runner, MaxName}, {"os", m.OS, MaxName}, {"run_id", m.RunID, MaxName},
+		{"runner", m.Runner, MaxName}, {"computer", m.Computer, MaxName},
+		{"build", m.Build, MaxName}, {"os", m.OS, MaxName}, {"run_id", m.RunID, MaxName},
 		{"agent", m.Agent, MaxName}, {"conversation", m.Conversation, MaxName},
 		{"delivery", m.Delivery, MaxName}, {"status", m.Status, MaxName},
 		{"text", m.Text, MaxText}, {"spoken", m.Spoken, MaxSpoken}, {"full", m.Full, MaxFull}, {"error", m.Error, MaxError},

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -271,4 +272,95 @@ func TestCanceledAskInterrupts(t *testing.T) {
 	r.want(protocol.Run, "1")
 	cancel()
 	r.want(protocol.Interrupt, "1")
+}
+
+// Two paired runners and the local one, which all claim the same name.
+func TestPairedRunners(t *testing.T) {
+	var mu sync.Mutex
+	keys := map[string]string{"key-a": "a", "key-b": "b"}
+	h, url := setup(t, Options{Identify: func(key string) (string, string, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		id := keys[key]
+		return id, "Runner " + id, id != ""
+	}})
+	s := httptest.NewServer(h.Paired())
+	t.Cleanup(s.Close)
+	join := func(url, key string) fakeRunner {
+		t.Helper()
+		ws, _, err := dial(t, url, http.Header{"Authorization": {"Bearer " + key}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := fakeRunner{t, protocol.NewLink(ws, protocol.DefaultTiming)}
+		t.Cleanup(r.Close)
+		r.send(protocol.Message{Type: protocol.Hello, Version: protocol.Version, Runner: "desk"})
+		return r
+	}
+	count := func(n int) {
+		t.Helper()
+		eventually(t, "runners online", func() bool {
+			online := 0
+			for _, r := range h.Runners() {
+				if r.Online {
+					online++
+				}
+			}
+			return online == n
+		})
+	}
+	askOf := func(id, runner string) chan result {
+		out := make(chan result, 1)
+		go func() {
+			a, err := h.Ask(context.Background(), id, runner, "Elliot", "c", "hi")
+			out <- result{a, err}
+		}()
+		return out
+	}
+
+	a := join(s.URL, "key-a")
+	count(1)
+	if g := wait(t, askOf("0", "desk")); !errors.Is(g.err, ErrOffline) { // its claim means nothing
+		t.Errorf("got %+v", g)
+	}
+	local, b := join(url, key), join(s.URL, "key-b")
+	count(3)
+	if r := h.Runners(); r[0].ID != Local || r[1].Name != "Runner a" || r[2].Name != "Runner b" {
+		t.Errorf("got %+v", r)
+	}
+	askOf("1", "desk")
+	local.want(protocol.Run, "1")
+	askOf("2", Local)
+	local.want(protocol.Run, "2")
+	got := askOf("3", "a")
+	a.want(protocol.Run, "3")
+
+	// b can't answer for a.
+	b.send(protocol.Message{Type: protocol.Finish, RunID: "3", Status: protocol.Completed, Full: "no"})
+	b.want(protocol.FinishAck, "3")
+
+	for _, c := range []struct{ url, key string }{{url, "key-a"}, {s.URL, key}, {s.URL, "key-c"}} {
+		if _, res, err := dial(t, c.url, http.Header{"Authorization": {"Bearer " + c.key}}); err == nil || res == nil || res.StatusCode != 401 {
+			t.Errorf("a key at the wrong place: got %v, %v", res, err)
+		}
+	}
+
+	// Removing a during a run closes its connection and refuses its key.
+	mu.Lock()
+	delete(keys, "key-a")
+	mu.Unlock()
+	h.Remove("a")
+	if g := wait(t, got); !errors.Is(g.err, ErrRemoved) {
+		t.Errorf("got %+v", g)
+	}
+	if _, err := a.Read(5 * time.Second); err == nil {
+		t.Error("the connection is still open")
+	}
+	if _, res, err := dial(t, s.URL, http.Header{"Authorization": {"Bearer key-a"}}); err == nil || res == nil || res.StatusCode != 401 {
+		t.Errorf("after removal: got %v, %v", res, err)
+	}
+	count(2)
+	if len(h.Runners()) != 2 {
+		t.Error("the removed runner is still listed")
+	}
 }
