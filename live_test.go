@@ -83,3 +83,47 @@ func TestLiveLoop(t *testing.T) {
 		}
 	}
 }
+
+// After the app is opened again, a follow-up goes on with the real CLI's
+// session.
+func TestLiveRestart(t *testing.T) {
+	if os.Getenv("SHOTCALLER_LIVE") == "" {
+		t.Skip("set SHOTCALLER_LIVE=1 to run")
+	}
+	home, _ := os.UserHomeDir()
+	work, err := os.MkdirTemp(home, "shotcaller-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(work)
+	first := testAgents(t, `{"agents":[{"name":"Elliot","model":"haiku","workspace":"`+work+`"}]}`)
+	dir := filepath.Dir(first.settings)
+	open := func(a *agents) *Service {
+		waitUntil(t, a, "online", func(s Status) bool { return len(s.Runners) == 1 && s.Runners[0].Online })
+		s := &Service{agents: a}
+		s.history.path = filepath.Join(dir, "history.db")
+		if err := s.history.use(config.History{On: true}); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open(first)
+	if _, err := s.Ask(t.Context(), "1", "This computer", "Elliot", "Please remember the word pelican."); err != nil {
+		t.Fatal(err)
+	}
+	s.history.close()
+	first.close()
+
+	second, err := startAgents(filepath.Join(dir, "shotcaller-runner"), dir, nil, func() {}, func(string, string) {}, func(string, string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.close()
+	s = open(second)
+	defer s.history.close()
+	answer, err := s.Ask(t.Context(), "2", "This computer", "Elliot", "Which word was it?")
+	if err != nil || !strings.Contains(strings.ToLower(answer.Full), "pelican") {
+		t.Fatalf("got %+v, %v", answer, err)
+	}
+	t.Log(answer.Spoken)
+}
