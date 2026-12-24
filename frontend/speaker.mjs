@@ -1,5 +1,6 @@
 // Speaks items one after another, a sentence at a time. The next sentence is
 // made while the current one plays.
+import {phraseLanguage} from "./phrases.mjs";
 import {language, sentences} from "./sentences.mjs";
 
 export class Speaker {
@@ -121,7 +122,7 @@ export class Speaker {
     if (text === undefined) return {};
     if (this.phrases.has(text)) return {clip: this.phrases.get(text)};
     try {
-      const clip = await this.synth(text, language(text));
+      const clip = await this.synth(text, phraseLanguage(item.text) ?? language(text));
       if (item.fixed) this.phrases.set(text, clip);
       return {clip};
     } catch (error) {
