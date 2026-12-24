@@ -79,7 +79,8 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
             }))),
         element("p", {id: `${name}-saved`, className: "hint"}),
         element("p", {id: `${name}-status`}),
-        element("div", {className: "row"}, button("Test", () => test(name)), element("button", {textContent: "Save"}),
+        element("ul", {id: `${name}-found`, className: "plain"}),
+        element("div", {className: "row"}, Object.assign(button("Find on this network", () => find(name)), {id: `${name}-find`}), button("Test", () => test(name)), element("button", {textContent: "Save"}),
           Object.assign(button("Remove token", async () => { if (await sure("Remove the token?")) save({[name]: {token: "", token_file: ""}}); }), {id: `${name}-remove`})));
       $(`${name}-status`).setAttribute("role", "status");
       form.addEventListener("submit", async (event) => {
@@ -106,6 +107,32 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     ...($(`${name}-token`).value && {token: $(`${name}-token`).value}),
   });
 
+  // Lists the servers that announce themselves. Anyone on the network can do
+  // that, so an address is used only after a click, and gets a token only with
+  // Test or Save.
+  async function find(name) {
+    const {title} = servers[name];
+    $(`${name}-find`).disabled = true;
+    $(`${name}-found`).replaceChildren();
+    report(`${name}-status`, "Looking…");
+    try {
+      const found = await call("FindServers", name);
+      $(`${name}-found`).replaceChildren(...found.map((server) => element("li", {},
+        element("div", {className: "about"}, server.name, element("small", {className: "hint", textContent: `${server.url}${server.token ? ", needs a token" : ""}`})),
+        button("Use", () => {
+          $(`${name}-urls`).value = [...new Set([server.url, ...typed(name).urls])].join("\n");
+          $(`${name}-found`).replaceChildren();
+          report(`${name}-status`, server.token && !settings[name].token_in && !$(`${name}-token`).value ? "Enter its token, then select Save." : "Select Save to use it.");
+        }, `Use ${server.name}`))));
+      report(`${name}-status`, found.length ? "Use only a computer that you know. It gets your token when you select Test or Save." :
+        `No ${title} was found on this network. Type its address instead, for example if you reach it over Tailscale.`);
+    } catch (error) {
+      report(`${name}-status`, describe(error), "error");
+    } finally {
+      $(`${name}-find`).disabled = false;
+    }
+  }
+
   // Tests what is in the form, saved or not.
   async function test(name) {
     report(`${name}-status`, "Testing…");
@@ -115,7 +142,8 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
       onTest(name, true);
       return true;
     } catch (error) {
-      report(`${name}-status`, describe(error), "error");
+      const tailnet = typed(name).urls.some((url) => /\.ts\.net([:/]|$)/.test(url)); // it can be found without Tailscale, but not used
+      report(`${name}-status`, describe(error) + (tailnet ? " Is Tailscale connected on this computer?" : ""), "error");
       onTest(name, false);
       return false;
     }

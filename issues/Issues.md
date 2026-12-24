@@ -1,6 +1,6 @@
 # Shotcaller
 
-Shotcaller is a desktop app for talking to coding agents, built with Go and Wails for macOS, Windows and Linux, plus a runner for each computer that runs agents. This tracker covers both. The design is in [docs/PLAN.md](../docs/PLAN.md). Every issue belongs to one milestone (see "Milestones" below). Keep private hostnames, tokens and personal paths out of issues.
+Shotcaller is a desktop app for talking to agents, built with Go and Wails for macOS, Windows and Linux, plus a runner for each computer that runs agents. This tracker covers both. The design is in [docs/PLAN.md](../docs/PLAN.md). Every issue belongs to one milestone (see "Milestones" below). Keep private hostnames, tokens and personal paths out of issues.
 
 This file is the local guide for managing issues in this project. The companion Mac app (Issues.app) watches the `issues/` folder and renders the current state. Markdown files (and `project.json`) are the source of truth — there is no generated artifact or index to keep in sync.
 

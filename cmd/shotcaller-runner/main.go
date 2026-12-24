@@ -1,4 +1,4 @@
-// Shotcaller-runner runs coding agents on this computer for the Shotcaller app.
+// Shotcaller-runner runs agents on this computer for the Shotcaller app.
 // The app starts the one that comes with it, without arguments. On another
 // computer, docs/runner.md explains the commands.
 package main

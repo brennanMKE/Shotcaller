@@ -10,7 +10,8 @@
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSMicrophoneUsageDescription</key><string>Shotcaller listens to your requests and sends the sound to your own Earshot server.</string>
-	<key>NSLocalNetworkUsageDescription</key><string>Shotcaller connects to your Earshot and Mouthpiece servers.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Shotcaller finds your Earshot and Mouthpiece servers and connects to them.</string>
+	<key>NSBonjourServices</key><array><string>_earshot._tcp</string><string>_mouthpiece._tcp</string></array>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
 </plist>

@@ -1,4 +1,4 @@
-// Shotcaller is a desktop app for talking to coding agents.
+// Shotcaller is a desktop app for talking to agents.
 package main
 
 import (
@@ -105,7 +105,7 @@ func run() error {
 	}
 	app := application.New(application.Options{
 		Name:           "Shotcaller",
-		Description:    "Talk to your coding agents",
+		Description:    "Talk to your agents",
 		Services:       []application.Service{application.NewServiceWithOptions(service, application.ServiceOptions{MarshalError: marshalError})},
 		SingleInstance: single,
 		Assets:         application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},

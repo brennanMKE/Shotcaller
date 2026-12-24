@@ -9,7 +9,7 @@
 | Spoken answers | Your Mouthpiece server | Never as sound |
 | Full answers | This computer | In Shotcaller's history. A runner keeps an answer until you have seen it, for at most 7 days |
 
-Shotcaller has no server of its own, no account, and sends no statistics. It talks to speech servers only at private or Tailscale addresses, and refuses others. Speech to a server on another computer is encrypted only if that connection is, for example by Tailscale or HTTPS. A [runner on another computer](runner.md) always uses an encrypted connection.
+Shotcaller has no server of its own, no account, and sends no statistics. It talks to speech servers only at private or Tailscale addresses, and refuses others. **Find on this network** asks the local network for servers, only when you select it. Anyone there can answer, so choose only a computer you know. Speech to a server on another computer is encrypted only if that connection is, for example by Tailscale or HTTPS. A [runner on another computer](runner.md) always uses an encrypted connection.
 
 **The microphone** is on only while the app says so, on the page and in the tray icon. While it is on, sound is examined on this computer, and only what sounds like speech is sent to Earshot. That includes other people in the room.
 

@@ -88,6 +88,17 @@
       equal(calls("SaveSettings"), [{earshot: {urls: ["http://a.test:1", "http://b.test:2"], token: "secret"}}], "token sent once");
       equal([text("mouthpiece-saved"), $("mouthpiece-urls").value], ["No token is saved.", "http://typed.test"], "the other server");
     },
+    "servers on the network": async () => {
+      await click("mouthpiece-find");
+      equal([$("mouthpiece-found").children.length, text("mouthpiece-status").startsWith("No Mouthpiece was found")], [0, true], "none");
+      const before = $("earshot-urls").value, saved = calls("SaveSettings").length;
+      await click("earshot-find");
+      const uses = () => [...document.querySelectorAll("#earshot-found button")];
+      equal([uses().length, $("earshot-urls").value, $("earshot-find").disabled], [2, before, false], "nothing is used by itself");
+      uses()[0].click(); await settle();
+      equal([$("earshot-urls").value, uses().length, calls("SaveSettings").length], [`http://studio.local:8090\n${before}`, 0, saved], "chosen, and not saved yet");
+      $("earshot-urls").value = before;
+    },
     "agents on this computer": async () => {
       await click("add-agent");
       $("agent-name").value = "Bo"; $("agent-workspace").value = "/x"; $("agent-cli").value = "codex";

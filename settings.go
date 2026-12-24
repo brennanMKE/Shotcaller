@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/brennanMKE/Shotcaller/internal/config"
+	"github.com/brennanMKE/Shotcaller/internal/discover"
 	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/local"
 	"github.com/brennanMKE/Shotcaller/internal/private"
@@ -335,6 +336,15 @@ func (s *Service) TestServer(ctx context.Context, name string, c ServerChange) e
 		to.Token = func() (string, error) { return token, nil }
 	}
 	return speech.NewClient(label, to).Check(ctx)
+}
+
+// FindServers looks for "earshot" or "mouthpiece" on the local network. Call it
+// only when a person asks for it: macOS may then ask them for permission.
+func (s *Service) FindServers(ctx context.Context, name string) ([]discover.Server, error) {
+	if name != "earshot" && name != "mouthpiece" {
+		return nil, errors.New("there is no such server")
+	}
+	return discover.Finder{}.Find(ctx, name)
 }
 
 // LocalAgents are the agents on this computer, as its owner set them up.

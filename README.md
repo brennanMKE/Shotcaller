@@ -1,6 +1,6 @@
 # Shotcaller
 
-Talk to your coding agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
+Talk to your agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
 ![A conversation in Shotcaller: a request, the full answer, and a request in Korean](docs/images/talk.png)
 
@@ -37,7 +37,7 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 
 1. Start Earshot and Mouthpiece. On the same Mac their addresses are `http://127.0.0.1:8090` and `http://127.0.0.1:8091`.
 2. Open Shotcaller. A short guide leads you through the rest.
-3. **Speech servers:** enter both addresses, and a token if the server has one. Select **Save**. Each should say "It works."
+3. **Speech servers:** enter both addresses, or select **Find on this network** if the servers announce themselves. Enter a token if the server has one. Select **Save**. Each should say "It works."
 4. **Microphone:** select **Allow the microphone**, and agree when the system asks.
 5. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder.
 6. Select **Ask the agent to say hello**, then **Start listening**, and ask something.

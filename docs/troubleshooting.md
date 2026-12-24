@@ -19,6 +19,7 @@ Select **Test** beside the server in Settings.
 
 - **It can't be reached:** open `http://<address>/ui/` in a browser on the same computer. Check that the server runs, and that it listens on an address this computer can reach, not only on `127.0.0.1` of the other one.
 - **The token is refused:** each server has tokens of its own. Paste it again without spaces.
+- **Find on this network shows nothing:** the server must be on the same local network and announce itself, which older versions don't do and a server that listens only on `127.0.0.1` can't. Type the address over Tailscale. On a Mac, Shotcaller needs System Settings → Privacy & Security → Local Network. A firewall can also keep the answers away.
 - **The address is refused:** only private and Tailscale addresses are allowed.
 
 ## Settings

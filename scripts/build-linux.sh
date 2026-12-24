@@ -46,7 +46,7 @@ Homepage: https://github.com/brennanMKE/Shotcaller
 Installed-Size: $(du -sk "$pkg/usr" | cut -f1)
 Depends: $libraries, bubblewrap, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-pulseaudio
 Recommends: pipewire-pulse | pulseaudio
-Description: Talk to your coding agents
+Description: Talk to your agents
  Shotcaller listens, sends your request to an agent on one of your computers,
  and speaks the answer. This package has the app and the runner.
 CONTROL
