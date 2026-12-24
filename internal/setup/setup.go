@@ -77,6 +77,9 @@ type Result struct {
 	TokenFile string
 }
 
+// TokenFile is where Install keeps the token for a server.
+func TokenFile(dir, kind string) string { return filepath.Join(dir, kind+".local.token") }
+
 // run starts a program and calls each for every line it writes.
 func (p Program) run(ctx context.Context, each func(line), args ...string) error {
 	cmd := exec.CommandContext(ctx, p.Path, args...)
@@ -298,7 +301,7 @@ func Install(ctx context.Context, programs []Program, dir, name string, accepts 
 				errs[i] = &Error{p.Kind, "failed", "the installer ended without saying where the server is"}
 			}
 			if errs[i] == nil {
-				results[i].TokenFile = filepath.Join(dir, p.Kind+".local.token")
+				results[i].TokenFile = TokenFile(dir, p.Kind)
 				errs[i] = p.token(ctx, name, results[i], accepts)
 			}
 			if errs[i] != nil {

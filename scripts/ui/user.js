@@ -97,6 +97,19 @@
       fakes.network.mouthpiece = []; fakes.settings.mouthpiece.urls = ["http://127.0.0.1:2"]; fakes.settings.discovery = false; fakes.calls = []; fakes.health = {};
       await settings.load(); await settings.look();
     },
+    "the speech servers on this Mac": async () => {
+      document.querySelector("[data-view=settings]").click(); await settle();
+      equal([visible("here-set"), visible("here-remove"), text("here-text").endsWith("Downloads 1.5 GB, once.")], [true, false, true], "can be installed");
+      await click("here-set");
+      installer.draw({...fakes.progress, state: "running", done: 0, total: 5e8, seconds: -1, servers: []});
+      equal([visible("here-set"), visible("here-stop"), text("here-status")], [false, true, "Less than 1 MB of 500 MB. Working out how long it takes…"], "installs");
+      fakes.plan = {bytes: 0, installed: true};
+      installer.draw({...fakes.progress, state: "done"}); await settle();
+      equal([visible("here-remove"), visible("here-set"), text("here-status")], [true, false, "Both speech servers run on this Mac."], "installed");
+      $("here-remove").click(); await settle(); await accept();
+      equal([calls("RemoveServers"), visible("here-set"), text("here-status")], [[], true, "Removed."], "removed");
+      fakes.calls = []; document.querySelector("[data-view=talk]").click(); await settle();
+    },
     "settings": async () => {
       document.querySelector("[data-view=settings]").click(); await settle();
       equal([visible("talk"), visible("settings"), $("mode").value, text("shortcut-name")], [false, true, "speakers", "Control+Space"], "view");

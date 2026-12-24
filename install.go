@@ -54,6 +54,7 @@ func bundled() []setup.Program {
 type InstallPlan struct {
 	Available bool   `json:"available"`
 	Bytes     int64  `json:"bytes"`
+	Installed bool   `json:"installed"` // by this app, on this computer
 	Problem   string `json:"problem"` // why they can't be installed now
 	Code      string `json:"code"`
 }
@@ -64,6 +65,7 @@ func (s *Service) InstallPlan(ctx context.Context) InstallPlan {
 	if !plan.Available {
 		return plan
 	}
+	plan.Installed = s.installedHere()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	steps, err := setup.Plan(ctx, s.installing.programs)
@@ -172,4 +174,47 @@ func (s *Service) StopInstall() {
 		stop()
 		<-ended
 	}
+}
+
+// tokenFile is where this app keeps the token for a server that it installed.
+func (s *Service) tokenFile(kind string) string {
+	return setup.TokenFile(s.settings.dir(), kind)
+}
+
+func (s *Service) installedHere() bool {
+	for _, p := range s.installing.programs {
+		if _, err := os.Stat(s.tokenFile(p.Kind)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoveServers takes the servers that this app installed off this computer,
+// with their models. Every app on this computer that uses them loses them.
+func (s *Service) RemoveServers(ctx context.Context) error {
+	if !s.installedHere() {
+		return errors.New("this app has not installed the speech servers here")
+	}
+	s.StopInstall()
+	if err := setup.Remove(ctx, s.installing.programs); err != nil {
+		return err
+	}
+	changes := map[string]any{}
+	now := s.settings.view()
+	for kind, server := range map[string]ServerView{"earshot": now.Earshot, "mouthpiece": now.Mouthpiece} {
+		if server.TokenFile == s.tokenFile(kind) {
+			changes[kind] = map[string]any{"token_file": ""}
+		}
+	}
+	data, err := json.Marshal(changes)
+	if err == nil {
+		_, err = s.SaveSettings(data)
+	}
+	for _, p := range s.installing.programs {
+		if wrong := os.Remove(s.tokenFile(p.Kind)); !errors.Is(wrong, os.ErrNotExist) {
+			err = errors.Join(err, wrong)
+		}
+	}
+	return err
 }

@@ -69,4 +69,17 @@ esac
 		t.Errorf("the token is called %q", name)
 	}
 	s.StopInstall() // nothing runs
+
+	if !s.InstallPlan(t.Context()).Installed {
+		t.Error("it doesn't know that it installed them")
+	}
+	if err := s.RemoveServers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Settings(); got.Mouthpiece.TokenIn != "" || s.InstallPlan(t.Context()).Installed {
+		t.Errorf("after removing them: %+v", got)
+	}
+	if s.RemoveServers(t.Context()) == nil {
+		t.Error("removes what it hasn't installed")
+	}
 }

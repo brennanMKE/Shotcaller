@@ -50,7 +50,7 @@ test("whether the app can be used normally", () => {
 });
 
 test("sizes and times of an installation", () => {
-  assert.deepEqual([0, 162e6, 1.61e9].map(size), ["1 MB", "162 MB", "1.6 GB"]);
+  assert.deepEqual([0, 162e6, 1.61e9].map(size), ["less than 1 MB", "162 MB", "1.6 GB"]);
   const text = (more) => progressText({done: 5e8, total: 1e9, seconds: 100, servers: [{state: "running"}], ...more});
   assert.equal(text({}), "500 MB of 1.0 GB. Ready in about 2 minutes.");
   assert.equal(text({seconds: 70}), "500 MB of 1.0 GB. Ready in about 1 minute.");

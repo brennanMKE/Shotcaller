@@ -41,6 +41,7 @@ const fakes = globalThis.fakes = {
     InstallPlan: () => ({available: true, bytes: 1_900_000_000, problem: "", code: "", ...fakes.plan}),
     InstallProgress: () => fakes.progress,
     Install: () => { fakes.calls.push(["Install"]); fakes.progress = {state: "running", servers: [], done: 0, total: 0, seconds: -1, code: "", problem: ""}; },
+    RemoveServers: () => { fakes.calls.push(["RemoveServers"]); fakes.plan = {}; },
     StopInstall: () => { fakes.calls.push(["StopInstall"]); },
     LocalAgents: () => structuredClone(fakes.local),
     SaveAgent: (name, agent) => { fakes.local.agents = [...fakes.local.agents.filter((a) => a.name !== name), agent]; return structuredClone(fakes.local); },
