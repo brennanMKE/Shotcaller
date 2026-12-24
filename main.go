@@ -67,8 +67,12 @@ func run() error {
 			func(id, delivery string) { events.Emit("accept", map[string]string{"id": id, "delivery": delivery}) },
 			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) },
 			func(event string, data any) {
-				if waiting, ok := data.([]hub.Waiting); ok {
-					service.history.late(waiting)
+				switch data := data.(type) {
+				case []hub.Waiting:
+					service.history.late(data)
+				case gone: // only for the history
+					service.history.gone(data.id, data.why)
+					return
 				}
 				events.Emit(event, data)
 			})

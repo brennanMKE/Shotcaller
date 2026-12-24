@@ -34,6 +34,12 @@ type agents struct {
 	problem string
 }
 
+// gone is a request that ended without a result after its Ask.
+type gone struct {
+	id  string
+	why error
+}
+
 // startAgents listens on this computer only, and starts the runner bin. dir
 // holds the settings. onChange is called when Status has something new, and
 // emit sends the page any other event.
@@ -48,7 +54,8 @@ func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onSt
 	}
 	options := hub.Options{Key: key, OnChange: changed, OnAccept: onAccept, OnStep: onStep,
 		File: filepath.Join(dir, "requests.json"), OnWaiting: func() { emit("waiting", a.hub.Waiting()) },
-		OnApprovals: func() { emit("approvals", nil) }}
+		OnApprovals: func() { emit("approvals", nil) },
+		OnGone:      func(id string, why error) { emit("gone", gone{id, why}) }}
 	paired, err := pairing.Open(filepath.Join(dir, "runners.json"))
 	if err == nil {
 		options.Identify, options.OnHello = paired.Identify, noteHello(paired)

@@ -21,17 +21,20 @@ import (
 
 // Options configure a Hub. Zero durations and counts get defaults.
 type Options struct {
-	Key          string                       // what the local runner must present; required
-	OnChange     func()                       // a runner came or went
-	OnAccept     func(runID, delivery string) // protocol.Started, Queued or Steered
-	OnStep       func(runID, step string)
-	Timing       protocol.Timing
-	HelloWait    time.Duration // for a runner's first message
-	Away         time.Duration // before Ask stops waiting for a lost runner
-	Late         time.Duration // after which an answer should not be spoken
-	File         string        // keeps the open requests, without their text; empty keeps none
-	OnWaiting    func()        // Waiting has something new
-	OnApprovals  func()        // Approvals has changed
+	Key         string                       // what the local runner must present; required
+	OnChange    func()                       // a runner came or went
+	OnAccept    func(runID, delivery string) // protocol.Started, Queued or Steered
+	OnStep      func(runID, step string)
+	Timing      protocol.Timing
+	HelloWait   time.Duration // for a runner's first message
+	Away        time.Duration // before Ask stops waiting for a lost runner
+	Late        time.Duration // after which an answer should not be spoken
+	File        string        // keeps the open requests, without their text; empty keeps none
+	OnWaiting   func()        // Waiting has something new
+	OnApprovals func()        // Approvals has changed
+	// OnGone reports a request that ended after its Ask without a result to
+	// show: it was stopped, or its runner was removed.
+	OnGone       func(id string, why error)
 	ApprovalWait time.Duration // before the runner refuses by itself
 	MaxLinks     int           // of one runner: a new one replaces the old one
 
@@ -71,7 +74,8 @@ type Hub struct {
 	runners  map[string]*runnerState
 	problems map[string]string // runner id → why it was turned away
 	runs     map[string]*run
-	news     bool // OnWaiting is due
+	news     bool             // OnWaiting is due
+	gone     map[string]error // OnGone is due
 
 	approvals    []Approval
 	newApprovals bool // OnApprovals is due
@@ -105,6 +109,9 @@ func New(opt Options) (*Hub, error) {
 	}
 	if opt.ApprovalWait == 0 {
 		opt.ApprovalWait = protocol.ApprovalWait
+	}
+	if opt.OnGone == nil {
+		opt.OnGone = func(string, error) {}
 	}
 	if opt.OnWaiting == nil {
 		opt.OnWaiting = func() {}
@@ -222,8 +229,12 @@ func (h *Hub) Close() {
 func (h *Hub) unlock() {
 	news := h.news && !h.closed
 	approvals := h.newApprovals && !h.closed
-	h.news, h.newApprovals = false, false
+	gone := h.gone
+	h.news, h.newApprovals, h.gone = false, false, nil
 	h.mu.Unlock()
+	for id, why := range gone {
+		h.opt.OnGone(id, why)
+	}
 	if news {
 		h.opt.OnWaiting()
 	}

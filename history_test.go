@@ -249,3 +249,25 @@ func TestHistoryTurnedOffDuringWork(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
+
+// A request whose connection was lost has no end, until it is known.
+func TestLostRequestEnds(t *testing.T) {
+	for _, why := range []error{hub.ErrInterrupted, hub.ErrRemoved} {
+		s := testService(t, filepath.Join(t.TempDir(), "history.db"), keepAll)
+		if _, err := s.history.begin("Mac", "Elliot", "1", "one"); err != nil {
+			t.Fatal(err)
+		}
+		s.history.gone("1", why)
+		c, err := s.CurrentConversation("Mac", "Elliot")
+		if err != nil || c == nil || len(c.Items) != 1 {
+			t.Fatalf("got %+v, %v", c, err)
+		}
+		want := protocol.Failed
+		if why == hub.ErrInterrupted {
+			want = protocol.Interrupted
+		}
+		if c.Items[0].Status != want {
+			t.Errorf("%v: got %+v", why, c.Items[0])
+		}
+	}
+}

@@ -131,6 +131,29 @@ func TestRest(t *testing.T) {
 		t.Errorf("ended a process at work: %+v", r)
 	}
 	k.remembers("after a rest")
+
+	// A CLI that never got a message has no session to go on with.
+	k = newTalker(t)
+	k.idle = 100 * time.Millisecond
+	start := k.events.Start
+	k.events.Start = func(string) error { return errors.New("no") }
+	if _, err := k.Send(context.Background(), "x", "x"); err == nil {
+		t.Fatal("want an error")
+	}
+	k.mu.Lock()
+	p = k.proc
+	k.mu.Unlock()
+	select {
+	case <-p.gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a process that never worked goes on")
+	}
+	k.events.Start = start
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.resume != "" {
+		t.Errorf("would go on with %q", k.resume)
+	}
 }
 
 // slow is a CLI that takes a moment to accept a message.

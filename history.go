@@ -141,6 +141,11 @@ func (h *history) late(list []hub.Waiting) {
 	}
 }
 
+// gone stores that a request which outlived its Ask has no result.
+func (h *history) gone(id string, why error) {
+	h.result(id, hub.Answer{}, why, (*store.Store).EndLate)
+}
+
 // leave makes an agent's next request start a conversation.
 func (h *history) leave(runner, agent string) error {
 	h.mu.Lock()

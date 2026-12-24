@@ -306,11 +306,22 @@ func (h *Hub) Dismiss(id string) {
 	if r == nil || r.done != nil {
 		return
 	}
+	if r.result == nil {
+		h.lose(id, ErrInterrupted)
+	}
 	h.settle(id)
 	h.news = true
 	if to := h.runners[r.Runner]; r.result != nil && to != nil && to.link != nil {
 		_ = to.link.Send(protocol.Message{Type: protocol.FinishAck, RunID: id})
 	} // otherwise the runner sends the answer again, and handle confirms it
+}
+
+// lose notes for OnGone that a run ends without a result. The caller holds h.mu.
+func (h *Hub) lose(id string, why error) {
+	if h.gone == nil {
+		h.gone = map[string]error{}
+	}
+	h.gone[id] = why
 }
 
 // settle forgets a run. The caller holds h.mu.
@@ -333,6 +344,7 @@ func (h *Hub) finish(r *run, result protocol.Message) bool {
 		r.done <- outcome{result: result}
 	} else {
 		h.news = true
+		h.lose(r.ID, ErrInterrupted)
 	}
 	h.settle(r.ID)
 	return true
@@ -343,7 +355,10 @@ func (h *Hub) finish(r *run, result protocol.Message) bool {
 func (h *Hub) abandon(runner string) {
 	for id, r := range h.runs {
 		if r.Runner == runner && r.result == nil {
-			h.news = h.news || r.done == nil
+			if r.done == nil {
+				h.news = true
+				h.lose(id, ErrRemoved)
+			}
 			r.leave(ErrRemoved)
 			h.settle(id)
 		}

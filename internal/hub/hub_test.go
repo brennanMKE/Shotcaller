@@ -574,3 +574,40 @@ func TestStopIsRemembered(t *testing.T) {
 	h, url = setup(t, opt)
 	connect(t, h, url, "1").want(protocol.Interrupt, "1")
 }
+
+// The history hears about every request that ends without a result to show.
+func TestGone(t *testing.T) {
+	gone := make(chan string, 9)
+	h, url := setup(t, Options{Away: 50 * time.Millisecond, OnGone: func(id string, why error) { gone <- id + ": " + why.Error() }})
+	r := connect(t, h, url)
+	asks := map[string]chan result{}
+	for _, id := range []string{"stopped", "dismissed", "removed"} {
+		asks[id] = ask(h, id)
+		r.want(protocol.Run, id)
+	}
+	r.Close()
+	for _, c := range asks {
+		wait(t, c)
+	}
+	want := func(text string) {
+		t.Helper()
+		select {
+		case got := <-gone:
+			if got != text {
+				t.Errorf("want %q, got %q", text, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("never heard %q", text)
+		}
+	}
+	h.Dismiss("dismissed")
+	want("dismissed: " + ErrInterrupted.Error())
+	r = connect(t, h, url, "stopped", "removed")
+	r.send(protocol.Message{Type: protocol.Finish, RunID: "stopped", Status: protocol.Interrupted})
+	want("stopped: " + ErrInterrupted.Error())
+	h.Remove(Local)
+	want("removed: " + ErrRemoved.Error())
+	if len(gone) > 0 {
+		t.Errorf("and also %q", <-gone)
+	}
+}

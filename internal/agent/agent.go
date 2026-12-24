@@ -102,6 +102,7 @@ type process struct {
 	forget  func()            // closes the connections that a turn was allowed to make
 	control sync.Mutex        // held to send or interrupt, so an interrupt can't hit the next turn
 	gone    chan struct{}
+	took    atomic.Bool // a message was sent to it
 }
 
 const (
@@ -180,6 +181,7 @@ func (s *Session) pass(ctx context.Context, p *process, turn runtime.Turn) (runt
 	// would leave the agent working while everyone thinks that it stopped.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendWait)
 	defer cancel()
+	p.took.Store(true)
 	delivery, err := p.Send(ctx, turn)
 	if err != nil && ctx.Err() != nil {
 		go p.Stop(context.Background()) // nobody knows what it does now
@@ -327,7 +329,8 @@ func (s *Session) follow(p *process) {
 		}
 	}
 	s.mu.Lock()
-	if id := p.SessionID(); id != "" {
+	// A CLI can have an id and store nothing until its first message.
+	if id := p.SessionID(); id != "" && (p.resumed || p.took.Load()) {
 		s.resume = id
 	}
 	if p.resumed && p.ended == 0 && !s.stopped && !p.resting {
