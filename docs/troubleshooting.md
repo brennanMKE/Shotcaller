@@ -29,7 +29,7 @@ The main window says when a speech server does not answer. **Settings > Speech s
 ## Agents
 
 - **It shows "Talk to your agents" and no other controls:** something is missing. Do the step that is open.
-- **A server needs a token:** whoever runs the server makes one for each client and gives it to you; see the deployment notes of Earshot and Mouthpiece.
+- **A server needs a token:** its owner makes one on the Mac that runs it. **How do I get a token?** beside the server in Settings has the command. Older servers don't have it; see the deployment notes of Earshot and Mouthpiece.
 - **The CLI is not installed or not signed in:** run `claude`, `codex` or `opencode` once in a terminal and sign in. Shotcaller uses that sign-in.
 - **"This computer has no sandbox":** on Ubuntu, install `bubblewrap`. On Windows, use [a runner on another computer](runner.md).
 - **A runner is offline:** see [Agents on other computers](runner.md).

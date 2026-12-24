@@ -101,7 +101,18 @@ export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDel
           drawServer(name);
           look();
         }), {className: "small"})),
-        element("p", {id: `${name}-token-help`, className: "hint", textContent: `Whoever runs the ${title} server creates a token for you. It can't be looked up here. A server on this computer may work without one.`}),
+        element("details", {id: `${name}-token-help`, className: "hint"}, element("summary", {textContent: "How do I get a token?"}),
+          element("p", {textContent: `On the Mac that runs ${title}, its owner enters this in Terminal. It shows the token once. The name says what the token is for.`}),
+          element("pre", {id: `${name}-token-command`, textContent: `"$HOME/Library/Application Support/${title}/bin/${name}" token create "Shotcaller"`}),
+          Object.assign(button("Copy the command", async (event) => {
+            try {
+              await navigator.clipboard.writeText($(`${name}-token-command`).textContent);
+              event.target.textContent = "Copied";
+            } catch { // not every web view allows it
+              getSelection().selectAllChildren($(`${name}-token-command`));
+            }
+          }), {className: "small"}),
+          element("p", {textContent: `If you use ${title} on several Macs, it also shows a command that lets the others accept the same token. "token list" shows all names, and "token revoke" with a name ends one. If it says "unknown command", ${title} needs an update first.`})),
         field("address", {placeholder: example, ariaLabel: `Address of ${title}`}, "Add"));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();

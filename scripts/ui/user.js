@@ -140,7 +140,7 @@
       await use(1); await accept();
       equal([fakes.settings.earshot.urls, rowsOf("earshot").length, rowsOf("earshot")[0][1].includes("also found on this network")], [["http://studio.local:8090", "http://a.test:1"], 3, true], "used");
       await click("earshot-remove");
-      equal([visible("earshot-token"), fakes.settings.earshot.token_in], [true, ""], "no token");
+      equal([visible("earshot-token"), visible("earshot-token-help"), text("earshot-token-command").endsWith(`Earshot/bin/earshot" token create "Shotcaller"`), fakes.settings.earshot.token_in], [true, true, true, ""], "no token, and how to get one");
       await use(2);
       equal([$("confirm").open, fakes.settings.earshot.urls[0]], [false, "https://attic.example.ts.net/earshot"], "encrypted and without a token, there is nothing to ask");
       await tick("discovery");
