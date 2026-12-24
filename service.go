@@ -19,6 +19,7 @@ type Service struct {
 	earshot    *speech.Client
 	mouthpiece *speech.Client
 	history    history
+	settings   *settings
 	reportPath string
 	problem    string // why the settings could not be used
 }

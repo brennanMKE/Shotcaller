@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/brennanMKE/Shotcaller/internal/config"
+	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/local"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
@@ -41,36 +42,26 @@ func run() error {
 
 	// An app opened from the Finder has nowhere to print, so the page shows
 	// what is wrong with the settings.
-	settings, settingsErr := config.Load(*configPath)
-	earshotToken, earshotErr := settings.Earshot.Token()
-	mouthpieceToken, mouthpieceErr := settings.Mouthpiece.Token()
+	settings, err := openSettings(*configPath, keychain.System())
+	if err != nil {
+		return err
+	}
 	assets, err := fs.Sub(frontend, "frontend")
 	if err != nil {
 		return err
 	}
 
-	// Agents must not read the settings or the tokens.
-	dir, err := filepath.Abs(filepath.Dir(*configPath))
-	if err != nil {
-		return err
-	}
-	hide := []string{dir}
-	for _, file := range []string{settings.Earshot.TokenFile, settings.Mouthpiece.TokenFile} {
-		if file != "" {
-			hide = append(hide, file)
-		}
-	}
-
+	dir, now := settings.dir(), settings.config
 	start := func() (*agents, error) {
 		bin, err := local.Find()
 		if err != nil {
 			return nil, err
 		}
-		if err := local.MoveAgent(settings.Agent, filepath.Join(dir, "runner.json")); err != nil {
+		if err := local.MoveAgent(now.Agent, settings.runnerFile()); err != nil {
 			return nil, err
 		}
 		events := application.Get().Event
-		return startAgents(bin, dir, hide,
+		return startAgents(bin, dir, hide(dir, now),
 			func() { events.Emit("agents") },
 			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) })
 	}
@@ -79,8 +70,9 @@ func run() error {
 	}
 	service := &Service{
 		start:      start,
-		earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
-		mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
+		earshot:    speech.NewClient("Earshot", settings.target("earshot", now.Earshot, "")),
+		mouthpiece: speech.NewClient("Mouthpiece", settings.target("mouthpiece", now.Mouthpiece, now.Voice)),
+		settings:   settings,
 		reportPath: *reportPath,
 	}
 	var historyErr error
@@ -89,12 +81,9 @@ func run() error {
 		service.history.onProblem = func(problem string) {
 			application.Get().Event.Emit("history", map[string]string{"problem": problem})
 		}
-		if settingsErr != nil {
-			settings.History.On = false // the file may say so
-		}
-		historyErr = service.history.use(settings.History)
+		historyErr = service.history.use(now.History)
 	}
-	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr, historyErr); err != nil {
+	if err := errors.Join(settings.check(), historyErr); err != nil {
 		service.problem = err.Error()
 	}
 	app := application.New(application.Options{

@@ -1,4 +1,4 @@
-// Package config reads Shotcaller's settings file.
+// Package config reads and writes Shotcaller's settings file.
 package config
 
 import (
@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 )
 
 // Server says how to reach one kind of speech server.
@@ -17,6 +20,8 @@ type Server struct {
 	URLs []string `json:"urls"`
 	// TokenFile holds the bearer token, so the settings file has no secrets.
 	TokenFile string `json:"token_file"`
+	// Keychain means the token is in the system's keychain. A file goes first.
+	Keychain bool `json:"token_in_keychain"`
 }
 
 // Agent is where older settings files name the one agent. It moves to the
@@ -28,16 +33,82 @@ type Agent struct {
 
 // Config is the content of the settings file.
 type Config struct {
-	Earshot    Server  `json:"earshot"`
-	Mouthpiece Server  `json:"mouthpiece"`
-	Agent      Agent   `json:"agent"`
+	Earshot    Server `json:"earshot"`
+	Mouthpiece Server `json:"mouthpiece"`
+	Agent      Agent  `json:"agent,omitzero"`
+	Options
+}
+
+// Options are the settings that are the page's to read and change.
+type Options struct {
+	Microphone string  `json:"microphone"` // the web view's device id; empty for the default
+	Language   string  `json:"language"`   // what the person speaks: en, ko, or empty for either
+	Voice      string  `json:"voice"`      // female or male
+	Listening  string  `json:"listening"`  // hands-free or push-to-talk
+	Output     string  `json:"output"`     // speakers: ignore the microphone while speaking; headset: don't
+	PauseMS    int     `json:"pause_ms"`   // the quiet that ends a turn
+	Progress   bool    `json:"progress"`   // speak about progress during long work
 	History    History `json:"history"`
+	SetupDone  bool    `json:"setup_done"` // the first-run guide is finished
 }
 
 // History says what the app stores of conversations.
 type History struct {
 	On   bool `json:"on"`
 	Days int  `json:"days"` // how long it is kept; 0 for no limit
+}
+
+// Limits of the options.
+const (
+	MinPauseMS = 300
+	MaxPauseMS = 10_000
+	MaxDays    = 36_500
+)
+
+func defaults() Options {
+	return Options{Voice: "female", Listening: "hands-free", Output: "speakers", PauseMS: 1200, Progress: true, History: History{On: true}}
+}
+
+func (o Options) check() error {
+	for _, f := range []struct {
+		name, value string
+		allowed     []string
+	}{
+		{"language", o.Language, []string{"", "en", "ko"}},
+		{"voice", o.Voice, []string{"female", "male"}},
+		{"listening", o.Listening, []string{"hands-free", "push-to-talk"}},
+		{"output", o.Output, []string{"speakers", "headset"}},
+	} {
+		if !slices.Contains(f.allowed, f.value) {
+			return fmt.Errorf("%s can't be %q", f.name, f.value)
+		}
+	}
+	if o.PauseMS < MinPauseMS || o.PauseMS > MaxPauseMS {
+		return fmt.Errorf("pause_ms must be from %d to %d", MinPauseMS, MaxPauseMS)
+	}
+	if o.History.Days < 0 || o.History.Days > MaxDays {
+		return fmt.Errorf("history days must be from 0 to %d", MaxDays)
+	}
+	return nil
+}
+
+// Check reports what Save would refuse.
+func (c Config) Check() error {
+	return errors.Join(c.Options.check(), c.Earshot.Check(), c.Mouthpiece.Check())
+}
+
+// Check reports what is wrong with a server's addresses.
+func (s Server) Check() error {
+	for _, address := range s.URLs {
+		u, err := url.Parse(address)
+		switch {
+		case err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "":
+			return errors.New("a server's address must look like http://192.168.1.5:8090")
+		case u.User != nil || u.RawQuery != "" || u.Fragment != "":
+			return errors.New("a server's address must not contain a password, a question mark or a #")
+		}
+	}
+	return nil
 }
 
 // Path returns the default location of the settings file.
@@ -50,26 +121,113 @@ func Path() (string, error) {
 }
 
 // Load reads the settings file. A missing file means servers on this computer.
+// After an error the result can still be used, and stores no history.
 func Load(path string) (Config, error) {
 	c := Config{
 		Earshot:    Server{URLs: []string{"http://127.0.0.1:8090"}},
 		Mouthpiece: Server{URLs: []string{"http://127.0.0.1:8091"}},
-		History:    History{On: true},
+		Options:    defaults(),
 	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, nil
 	}
+	c.SetupDone = true // files from before the guide do not say
+	if err == nil {
+		if err = json.Unmarshal(data, &c); err == nil {
+			err = c.Options.check()
+		}
+		if err != nil {
+			err = fmt.Errorf("%s: %w", path, err)
+		}
+	}
 	if err != nil {
-		return c, err
+		c.Options = defaults()
+		c.SetupDone = true
+		c.History.On = false // the file may have turned it off
 	}
-	if err := json.Unmarshal(data, &c); err != nil {
-		return c, fmt.Errorf("%s: %w", path, err)
-	}
-	return c, nil
+	return c, err
 }
 
-// Token reads the server's token. It is empty when no file is configured.
+// Save writes the settings file. What the file has that this version does not
+// know stays in it. A file that can't be read is not replaced.
+func Save(path string, c Config) error {
+	if err := c.Check(); err != nil {
+		return err
+	}
+	data, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	old, err := os.ReadFile(path)
+	if err == nil {
+		data, err = merge(old, data)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return WriteFile(path, data)
+}
+
+// merge returns the old JSON object with the values of the new one, and does
+// the same for the objects inside.
+func merge(old, new json.RawMessage) (json.RawMessage, error) {
+	var from, to map[string]json.RawMessage
+	if err := json.Unmarshal(old, &to); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(new, &from); err != nil {
+		return nil, err
+	}
+	if to == nil {
+		to = map[string]json.RawMessage{}
+	}
+	for key, value := range from {
+		if before := to[key]; strings.HasPrefix(string(before), "{") && value[0] == '{' {
+			var err error
+			if value, err = merge(before, value); err != nil {
+				return nil, err
+			}
+		}
+		to[key] = value
+	}
+	return json.Marshal(to)
+}
+
+// WriteFile replaces a file with indented JSON that only the user can read. If
+// it fails, the old file is still whole.
+func WriteFile(path string, data json.RawMessage) error {
+	text, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return err
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, filepath.Base(path)+".*.new") // mode 0600
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name()) // nothing is there after success
+	_, err = f.Write(append(text, '\n'))
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	// Windows refuses for a moment while another program reads the file.
+	for range 20 {
+		if err = os.Rename(f.Name(), path); err == nil {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return err
+}
+
+// Token reads the token file. It is empty when no file is configured.
 func (s Server) Token() (string, error) {
 	if s.TokenFile == "" {
 		return "", nil
