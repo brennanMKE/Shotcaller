@@ -40,6 +40,7 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 1. Start Earshot and Mouthpiece. On the same Mac their addresses are `http://127.0.0.1:8090` and `http://127.0.0.1:8091`.
 2. Open Shotcaller. A short guide leads you through the rest.
 3. **Speech servers:** enter both addresses, or select **Find on this network** if the servers announce themselves. Enter a token if the server has one. Select **Save**. Each should say "It works."
+   Without the app, `scripts/discover.sh config.json` in a copy of this repository writes the addresses it finds to a settings file. Check them, because anyone on the network can announce a server.
 4. **Microphone:** select **Allow the microphone**, and agree when the system asks.
 5. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder.
 6. Select **Ask the agent to say hello**, then **Start listening**, and ask something.
