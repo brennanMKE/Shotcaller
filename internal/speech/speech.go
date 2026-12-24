@@ -147,6 +147,27 @@ func (c *Client) Speak(ctx context.Context, text, language string) ([]byte, erro
 	return c.do(ctx, http.MethodPost, "/v1/speak", "application/json", body, maxAudio)
 }
 
+// ErrOther means that something else answers at the address.
+var ErrOther = errors.New("another kind of server answered")
+
+// Health asks the server at an address for its version. It sends no token, so
+// it is fit for an address that nobody has chosen yet.
+func Health(ctx context.Context, base string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	c := NewClient("server", Target{URLs: []string{base}})
+	defer c.http.CloseIdleConnections()
+	data, err := c.do(ctx, http.MethodGet, "/healthz", "", nil, 64)
+	if err != nil {
+		return "", err
+	}
+	version, ok := strings.CutPrefix(string(data), "ok ")
+	if version = strings.TrimSpace(version); !ok || version == "" || strings.ContainsFunc(version, func(r rune) bool { return r < ' ' || r > '~' }) {
+		return "", ErrOther
+	}
+	return version, nil
+}
+
 // Check confirms that a server of the right kind answers and accepts the token.
 func (c *Client) Check(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -158,10 +179,10 @@ func (c *Client) Check(ctx context.Context) error {
 	// Both servers have this page. Only Mouthpiece has voices.
 	var info struct{ Voices []string }
 	if json.Unmarshal(data, &info) != nil {
-		return fmt.Errorf("%s: another kind of server answered", c.name)
+		return fmt.Errorf("%s: %w", c.name, ErrOther)
 	}
 	if (c.name == "Mouthpiece") != (len(info.Voices) > 0) {
-		return fmt.Errorf("%s: another kind of server answered. Are the addresses of Earshot and Mouthpiece swapped?", c.name)
+		return fmt.Errorf("%s: %w. Are the addresses of Earshot and Mouthpiece swapped?", c.name, ErrOther)
 	}
 	return nil
 }

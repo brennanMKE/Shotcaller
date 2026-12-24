@@ -4,7 +4,6 @@ import {TurnController} from "./earshot/controller.mjs";
 const tail = 0.3; // seconds of sound to ignore after the app has spoken
 const shortest = 0.3; // seconds; less is an accidental press
 const segment = 0.6; // seconds of quiet after which a piece is transcribed
-const thinking = 1.3; // more seconds of quiet for a sentence that looks unfinished
 
 export class Listener {
   // open(onBlock) opens the microphone. transcribe(blocks, sampleRate) gives a
@@ -13,10 +12,11 @@ export class Listener {
   // failure. ended is when the person stopped speaking, by now().
   // onHearing(state) says what goes on before that: "speaking", "transcribing",
   // "waiting" for more, or false. onPartial(text) has the words so far. deaf()
-  // says whether the app is speaking and must not hear itself. silence() is how
-  // many quiet seconds end a turn.
-  constructor({open, transcribe, onTurn, onHearing, onPartial = () => {}, deaf, silence = () => 1.2, queue = {}, now = () => performance.now()}) {
-    Object.assign(this, {open, transcribe, onTurn, onHearing, onPartial, deaf, silence, queue, now});
+  // says whether the app is speaking and must not hear itself. wait() is how many
+  // seconds someone has to go on once their words are written, and automatic()
+  // whether that ends a turn, or only finish(). See tune().
+  constructor({open, transcribe, onTurn, onHearing, onPartial = () => {}, deaf, wait = () => 0.25, automatic = () => true, queue = {}, now = () => performance.now()}) {
+    Object.assign(this, {open, transcribe, onTurn, onHearing, onPartial, deaf, wait, automatic, queue, now});
     this.microphone = null;
     this.wanted = null; // the start() that counts
     this.ear = null; // what listens for turns while the microphone is open
@@ -33,6 +33,11 @@ export class Listener {
       else ear.controller.push(block);
       this.#tell(ear);
     });
+  }
+
+  // Uses new values of wait() and automatic() at once.
+  tune() {
+    if (this.ear) Object.assign(this.ear.controller, {wait: this.wait(), automatic: this.automatic()});
   }
 
   // Ends the turn now, without waiting for quiet.
@@ -68,7 +73,6 @@ export class Listener {
   }
 
   #listen(sampleRate) {
-    const silence = this.silence(), pause = Math.min(segment, silence);
     const ear = {
       speaking: false, ended: 0,
       failed: false, // everything waits until a piece is tried again
@@ -86,7 +90,7 @@ export class Listener {
       if (!ear.retired && (text || lost)) this.onTurn(async () => { if (lost) throw lost; return text; }, ear.ended);
     };
     ear.controller = new TurnController({
-      sampleRate, short: silence, long: silence + thinking, segmenter: {pause}, queue: this.queue,
+      sampleRate, wait: this.wait(), automatic: this.automatic(), segmenter: {pause: segment}, queue: this.queue,
       transcribe: ({samples}) => this.transcribe([samples], sampleRate),
       onSpeechStart: () => {
         ear.speaking = true;
@@ -95,7 +99,7 @@ export class Listener {
       },
       onSpeechEnd: () => {
         ear.speaking = false;
-        ear.ended = this.now() - pause * 1000;
+        ear.ended = this.now() - segment * 1000;
       },
       onPartial: (text) => {
         if (this.ear === ear && !ear.waiting.length) this.onPartial(text);

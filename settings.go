@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/brennanMKE/Shotcaller/internal/config"
-	"github.com/brennanMKE/Shotcaller/internal/discover"
 	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/local"
 	"github.com/brennanMKE/Shotcaller/internal/private"
@@ -103,6 +101,14 @@ func (s *settings) token(name string, server config.Server) (string, error) {
 		s.tokens[name] = token
 	}
 	return token, err
+}
+
+// atHand says whether token can answer without the keychain.
+func (s *settings) atHand(name string, server config.Server) bool {
+	s.tokenMu.Lock()
+	defer s.tokenMu.Unlock()
+	_, known := s.tokens[name]
+	return known || server.TokenFile != "" || !server.Keychain
 }
 
 func (s *settings) setToken(name, token string) error {
@@ -311,40 +317,6 @@ func (s *Service) SaveSettings(changes json.RawMessage) (Settings, error) {
 		s.agents.restart(now)
 	}
 	return s.settings.view(), err
-}
-
-// TestServer tries to reach "earshot" or "mouthpiece" with values that are not
-// saved. Without a token or a token file it uses the saved one.
-func (s *Service) TestServer(ctx context.Context, name string, c ServerChange) error {
-	s.settings.mu.Lock()
-	now := s.settings.config
-	s.settings.mu.Unlock()
-	saved, label := now.Earshot, "Earshot"
-	switch name {
-	case "earshot":
-	case "mouthpiece":
-		saved, label = now.Mouthpiece, "Mouthpiece"
-	default:
-		return errors.New("there is no such server")
-	}
-	server, token, err := c.apply(saved)
-	if err != nil {
-		return err
-	}
-	to := s.settings.target(name, server, "")
-	if token != "" {
-		to.Token = func() (string, error) { return token, nil }
-	}
-	return speech.NewClient(label, to).Check(ctx)
-}
-
-// FindServers looks for "earshot" or "mouthpiece" on the local network. Call it
-// only when a person asks for it: macOS may then ask them for permission.
-func (s *Service) FindServers(ctx context.Context, name string) ([]discover.Server, error) {
-	if name != "earshot" && name != "mouthpiece" {
-		return nil, errors.New("there is no such server")
-	}
-	return discover.Finder{}.Find(ctx, name)
 }
 
 // LocalAgents are the agents on this computer, as its owner set them up.

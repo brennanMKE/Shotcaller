@@ -34,6 +34,16 @@ type Server struct {
 	Unable bool `json:"unable"`
 }
 
+// Record is what a server announced, for a person who looks for a mistake. It
+// is also there for a server that Find leaves out.
+type Record struct {
+	Service string   `json:"service"`
+	Name    string   `json:"name"`
+	Host    string   `json:"host"`
+	Port    uint16   `json:"port"`
+	Text    []string `json:"text"`
+}
+
 // needed has the feature that Shotcaller can't do without, by service. The
 // numbers are in each server's CONTRACT.md.
 var needed = map[string]uint64{"_earshot._tcp.local.": 1, "_mouthpiece._tcp.local.": 1}
@@ -53,6 +63,12 @@ type Finder struct {
 
 // Find looks for "earshot" or "mouthpiece" for two seconds.
 func (f Finder) Find(ctx context.Context, kind string) ([]Server, error) {
+	found, _, err := f.Look(ctx, kind)
+	return found, err
+}
+
+// Look is Find, and also returns what every server announced.
+func (f Finder) Look(ctx context.Context, kind string) ([]Server, []Record, error) {
 	service := "_" + kind + "._tcp.local."
 	if f.wait == 0 {
 		f.wait = answers
@@ -67,7 +83,7 @@ func (f Finder) Find(ctx context.Context, kind string) ([]Server, error) {
 	}
 	sockets, err := f.open()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, f.wait)
 	defer cancel()
@@ -122,13 +138,13 @@ func (f Finder) Find(ctx context.Context, kind string) ([]Server, error) {
 		break
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	found := k.servers(func(host string) bool { return f.resolve(context.WithoutCancel(ctx), host) })
 	if len(found) == 0 && sent != nil {
-		return nil, errors.New("this computer can't search the local network: " + sent.Error())
+		return nil, nil, errors.New("this computer can't search the local network: " + sent.Error())
 	}
-	return found, nil
+	return found, k.raw(), nil
 }
 
 // open returns a socket for each network. They don't use the port 5353, so
@@ -291,6 +307,23 @@ func (k *known) servers(resolves func(host string) bool) []Server {
 		}
 	}
 	slices.SortFunc(out, func(a, b Server) int { return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.URL, b.URL)) })
+	return out
+}
+
+// raw returns everything that is known, by name.
+func (k *known) raw() []Record {
+	out := []Record{}
+	for id, name := range k.instances {
+		r := Record{Service: strings.TrimSuffix(k.service, ".local."), Name: label(labels(name)[0]), Host: label(strings.TrimSuffix(k.places[id].host, ".")), Port: k.places[id].port, Text: []string{}}
+		for key, value := range k.texts[id] {
+			if len(r.Text) < most {
+				r.Text = append(r.Text, label(key)+"="+label(value))
+			}
+		}
+		slices.Sort(r.Text)
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(a, b Record) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 

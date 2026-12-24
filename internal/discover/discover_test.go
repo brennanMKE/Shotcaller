@@ -96,6 +96,10 @@ func TestFind(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v", got, err)
 	}
+	_, raw, err := f.Look(t.Context(), "earshot")
+	if err != nil || len(raw) != 2 || raw[1].Service != "_earshot._tcp" || raw[1].Host != "studio.local" || raw[1].Port != 8090 || strings.Join(raw[1].Text, " ") != "api=1 auth=bearer later=x path=/ scheme=http txtvers=1 version=1.2" {
+		t.Errorf("raw: got %+v, %v", raw, err)
+	}
 	f.resolve = func(context.Context, string) bool { return false }
 	got, err = f.Find(t.Context(), "earshot")
 	if err != nil || len(got) != 2 || got[1].URL != "http://192.168.1.5:8090" || got[0].URL != want[0].URL {

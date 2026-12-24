@@ -12,7 +12,7 @@ import {phrase} from "./phrases.mjs";
 import {Speaker} from "./speaker.mjs";
 import {Listener} from "./talk.mjs";
 import {$, button, describe, element, report, show} from "./ui.js";
-import {shown} from "./view.mjs";
+import {shown, trouble} from "./view.mjs";
 import {setUpWaiting} from "./waiting.js";
 
 const call = (method, ...args) => Call.ByName(`main.Service.${method}`, ...args);
@@ -23,12 +23,16 @@ let agents = {runners: [], problem: "", settings: ""};
 let checking = false;
 let pageState = ""; // what the tray shows
 let problem = ""; // shown until the next request
+let unwell; // what trouble() says about the speech servers
 
 const speaker = new Speaker({
   synth: async (text, language) => fromBase64(await call("Speak", text, language)),
   play,
   onChange: () => draw(),
-  onError: (error) => fail(`Could not speak: ${describe(error)}`),
+  onError: (error) => {
+    fail(`Could not speak: ${describe(error)}`);
+    settings.look(false, true);
+  },
 });
 const talk = new Conversation({
   speaker,
@@ -53,6 +57,7 @@ const settings = setUpSettings({
   onChange: (now) => {
     talk.options.progress = now.progress;
     if (talk.microphone !== "off" && listeningAs !== listeningWith()) stopListening();
+    listener.tune();
     drawGuide();
     draw();
   },
@@ -64,9 +69,11 @@ const settings = setUpSettings({
     }
     drawGuide();
   },
-  onTest: (name, ok) => {
-    works[name] = ok;
+  onServers: (rows) => {
+    for (const name of ["earshot", "mouthpiece"]) works[name] = Boolean(rows[name]?.some((r) => r.inUse));
+    unwell = trouble(rows);
     drawGuide();
+    draw();
   },
   onHistoryDeleted: () => talk.remove(),
 });
@@ -129,10 +136,14 @@ function selectAgent(agent) {
 }
 
 // Opens a view, and a section of it.
-function go(view, section) {
+function go(view, section, open = settings.open) {
+  const fresh = $(view).hidden;
   show(view);
   if (view === "history") past.load();
-  if (view === "settings") runners.load();
+  if (view === "settings" && fresh) {
+    runners.load();
+    open();
+  }
   if (section) {
     $(section).scrollIntoView();
     $(section).focus({preventScroll: true});
@@ -155,21 +166,23 @@ function draw() {
   const wrong = problem || (talk.unheard ? "" : talk.problem);
   const holding = mode() === "hold";
   const on = talk.microphone === "on";
-  const now = shown({phase, wrong, holding, checking, ended, needs: needs(), step: talk.active.at(-1)?.step, microphone: talk.microphone, setup});
+  const manual = !holding && settings.current?.automatic === false;
+  const now = shown({phase, wrong, holding, manual, trouble: unwell, checking, ended, needs: needs(), step: talk.active.at(-1)?.step, microphone: talk.microphone, setup});
   if ($("orb").dataset.state !== now.mark) {
     $("orb").dataset.state = now.mark;
     $("orb").querySelector("use").setAttribute("href", `#g-${now.mark}`);
   }
   for (const [id, words] of [["state", now.state], ["status", now.detail]]) if ($(id).textContent !== words) $(id).textContent = words;
   $("status").title = now.detail;
-  $("status").toggleAttribute("data-error", Boolean(wrong));
+  const bad = Boolean(wrong) || Boolean(unwell && now.detail === unwell.text);
+  $("status").toggleAttribute("data-error", bad);
   $("listen").textContent = holding ? (on ? "Talk now" : talk.microphone === "waiting" ? "Wait…" : "Hold to talk") :
-    on ? "Stop listening" : "Start listening";
+    on ? (manual && talk.hearing ? "Stop and send" : "Stop listening") : "Start listening";
   $("listen").setAttribute("aria-pressed", String(on));
   $("listen").disabled = checking || (!holding && talk.microphone === "waiting") || (Boolean(setup) && !on && !chosen()?.online);
   $("mode").disabled = checking;
-  $("fix").hidden = !wrong;
-  $("done").hidden = !talk.hearing || holding;
+  $("fix").hidden = !bad;
+  $("done").hidden = !talk.hearing || holding || manual;
   $("discard").hidden = !talk.hearing;
   $("unheard").hidden = !talk.unheard;
   $("unheard-text").textContent = talk.problem;
@@ -323,7 +336,7 @@ let setup = 0; // the step of the first-run guide that comes next; 0 without a g
 // The first-run guide, until the person closes it.
 function drawGuide() {
   const open = settings.current && !settings.current.setup_done;
-  $("guide").hidden = !open;
+  $("guide").hidden = $("guide-back").hidden = !open;
   setup = 0;
   if (!open) return;
   const ready = Boolean(chosen()?.online);
@@ -334,6 +347,7 @@ function drawGuide() {
     hello: [talk.runs.some((r) => r.answer), "The agent has answered.", "Ask the agent to say hello"],
   };
   setup = Object.values(steps).findIndex(([done]) => !done) + 1;
+  $("guide-back").querySelector("span").textContent = setup ? `Next, step ${setup} of 4: ${Object.values(steps)[setup - 1][2]}` : "Everything is set up.";
   for (const [i, [name, [done, yes, no]]] of Object.entries(steps).entries()) {
     const step = $(`step-${name}`);
     step.toggleAttribute("data-done", done);
@@ -345,10 +359,6 @@ function drawGuide() {
   $("setup-done").textContent = Object.values(steps).every(([done]) => done) ? "Done" : "Close this guide";
 }
 
-async function testServers() {
-  for (const name of ["earshot", "mouthpiece"]) await settings.test(name);
-}
-
 const listener = new Listener({
   open: (onBlock) => openMicrophone(onBlock, {device: settings.current?.microphone, onLost: microphoneLost}),
   transcribe: async (blocks, sampleRate) => {
@@ -356,6 +366,7 @@ const listener = new Listener({
       return (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text;
     } catch (error) {
       error.code = error.cause?.code;
+      if (error.code !== "no_speech") settings.look(false, true);
       throw error;
     }
   },
@@ -366,10 +377,11 @@ const listener = new Listener({
   onHearing: (on) => talk.hear(on),
   onPartial: (partial) => talk.set({partial}),
   deaf: () => mode() === "speakers" && speaker.sounding,
-  silence: () => (settings.current?.pause_ms ?? 1200) / 1000,
+  wait: () => (settings.current?.wait_ms ?? 250) / 1000,
+  automatic: () => settings.current?.automatic ?? true,
 });
 // What an open microphone depends on.
-const listeningWith = () => [mode() === "hold", settings.current?.microphone, settings.current?.pause_ms].join();
+const listeningWith = () => [mode() === "hold", settings.current?.microphone].join();
 let listeningAs = "";
 let opening = null; // the latest openWith()
 
@@ -417,8 +429,9 @@ function release() {
 
 function toggleListening() {
   if (checking || talk.microphone === "waiting") return;
-  if (talk.microphone === "on") stopListening();
-  else openWith(() => listener.start());
+  if (talk.microphone !== "on") return void openWith(() => listener.start());
+  if (!settings.current?.automatic) listener.finish(); // the second press sends
+  stopListening();
 }
 
 $("listen").addEventListener("click", (event) => {
@@ -506,7 +519,8 @@ addEventListener("keydown", (event) => {
 let atEnd = true;
 $("stream").addEventListener("scroll", () => { atEnd = $("stream").scrollHeight - $("stream").scrollTop - $("stream").clientHeight < 40; });
 new ResizeObserver(() => { if (atEnd && $("guide").hidden) $("stream").scrollTop = $("stream").scrollHeight; }).observe($("stream"));
-for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => go(b.dataset.view));
+$("guide-find").addEventListener("click", () => go("settings", "servers", settings.find));
+for (const b of document.querySelectorAll("nav button, #guide-back button")) b.addEventListener("click", () => go(b.dataset.view));
 for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => go("settings", b.dataset.open));
 $("allow").addEventListener("click", async () => {
   if (talk.microphone !== "off") return; // that asks for it too
@@ -589,5 +603,5 @@ if (startup.autoCheck) {
   if (last && !talk.runs.length) {
     restore(last);
   }
-  if (!settings.current.setup_done) testServers();
+  settings.look(settings.current.discovery, true);
 }

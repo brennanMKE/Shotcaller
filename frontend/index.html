@@ -39,7 +39,7 @@
     <section id="guide" class="card" aria-label="Set up Shotcaller" hidden>
       <h2>Set up Shotcaller</h2>
       <ol id="steps">
-        <li id="step-servers"><span></span> <div class="todo"><p class="hint">Earshot hears you and Mouthpiece speaks. They run on a Mac of yours.</p><button type="button" class="small primary" data-open="servers">Speech servers</button></div></li>
+        <li id="step-servers"><span></span> <div class="todo"><p class="hint">Earshot hears you and Mouthpiece speaks. They run on a Mac of yours.</p><div class="row"><button id="guide-find" type="button" class="small primary">Look on this network</button> <button type="button" class="small" data-open="servers">Type an address</button></div><p class="hint">Your computer may ask whether Shotcaller may find devices on your local network. Allow it.</p></div></li>
         <li id="step-microphone"><span></span> <div class="todo"><button id="allow" type="button" class="small primary">Allow the microphone</button></div></li>
         <li id="step-agent"><span></span> <div class="todo"><p class="hint">And the folder it works in.</p><button type="button" class="small primary" data-open="agents-section">Add an agent</button></div></li>
         <li id="step-hello"><span></span> <div class="todo"><button id="hello" type="button" class="small primary">Say hello</button></div></li>
@@ -112,47 +112,32 @@
 </section>
 
 <section id="settings" aria-label="Settings" hidden>
+  <div id="settings-index" role="group" aria-label="Sections">
+    <button type="button" data-open="servers">Speech servers</button>
+    <button type="button" data-open="agents-section">Agents</button>
+    <button type="button" data-open="listening-section">Listening and voice</button>
+    <button type="button" data-open="notices-section">Shortcut and notifications</button>
+    <button type="button" data-open="runners-section">Other computers</button>
+    <button type="button" data-open="history-section">History</button>
+    <button type="button" data-open="about-section">About</button>
+  </div>
   <p id="settings-status" role="status"></p>
 
-  <h2>Voice</h2>
-  <div class="fields">
-    <label for="mode">Listen</label>
-    <select id="mode">
-      <option value="speakers">Always on, with speakers</option>
-      <option value="headset">Always on, with a headset</option>
-      <option value="hold">Only while I hold a button</option>
-    </select>
-    <label for="microphone">Microphone</label>
-    <select id="microphone"><option value="">The system's choice</option></select>
-    <label for="language">I speak</label>
-    <select id="language">
-      <option value="">Any language</option>
-      <option value="en">English</option>
-      <option value="ko">Korean</option>
-    </select>
-    <label for="voice">Answers in</label>
-    <select id="voice">
-      <option value="female">A female voice</option>
-      <option value="male">A male voice</option>
-    </select>
-    <label for="pause">Send after a pause of</label>
-    <select id="pause">
-      <option value="800">0.8 seconds</option>
-      <option value="1200">1.2 seconds</option>
-      <option value="2000">2 seconds</option>
-      <option value="3000">3 seconds</option>
-    </select>
-  </div>
-  <p class="hint">With a headset you can talk over an answer to stop it. With speakers, the app doesn't listen while it speaks. When you hold the button, the space bar works too.</p>
-  <label><input id="progress" type="checkbox"> Say how long work is going</label>
-  <label><input id="notify" type="checkbox"> Notify me when long work ends</label>
-  <label><input id="shortcut" type="checkbox"> Talk from any app with <kbd id="shortcut-name"></kbd></label>
-  <p class="hint">Press it once to turn the microphone on, and again to turn it off. If you hold a button to talk, the second press sends what you said.</p>
-
   <h2 id="servers" tabindex="-1">Speech servers</h2>
+  <div class="row"><button id="find" type="button">Look on this network</button> <span id="find-status" class="hint" role="status"></span></div>
+  <p id="find-hint" class="hint">The first time, your computer may ask whether Shotcaller may find devices on your local network. Allow it.</p>
+  <section class="group" aria-labelledby="earshot-title">
+    <header><h3 id="earshot-title">Earshot</h3> <span class="hint">hears you</span></header>
+    <ul id="earshot-list"></ul>
+    <form id="earshot"></form>
+  </section>
+  <section class="group" aria-labelledby="mouthpiece-title">
+    <header><h3 id="mouthpiece-title">Mouthpiece</h3> <span class="hint">speaks</span></header>
+    <ul id="mouthpiece-list"></ul>
+    <form id="mouthpiece"></form>
+  </section>
+  <label><input id="discovery" type="checkbox"> Look on this network at the start and when I open Settings</label>
   <p class="hint" id="token-hint"></p>
-  <form id="earshot" class="card server"></form>
-  <form id="mouthpiece" class="card server"></form>
 
   <h2 id="agents-section" tabindex="-1">Agents on this computer</h2>
   <p id="agents-status" role="status"></p>
@@ -191,6 +176,46 @@
     <div class="row"><button>Save</button> <button id="agent-cancel" type="button">Cancel</button></div>
   </form>
 
+  <h2 id="listening-section" tabindex="-1">Listening and voice</h2>
+  <div class="fields">
+    <label for="mode">Listen</label>
+    <select id="mode">
+      <option value="speakers">Always on, with speakers</option>
+      <option value="headset">Always on, with a headset</option>
+      <option value="hold">Only while I hold a button</option>
+    </select>
+    <label for="microphone">Microphone</label>
+    <select id="microphone"><option value="">The system's choice</option></select>
+    <label for="language">I speak</label>
+    <select id="language">
+      <option value="">Any language</option>
+      <option value="en">English</option>
+      <option value="ko">Korean</option>
+    </select>
+    <label for="voice">Answers in</label>
+    <select id="voice">
+      <option value="female">A female voice</option>
+      <option value="male">A male voice</option>
+    </select>
+    <label for="wait">Send after</label>
+    <select id="wait">
+      <option value="0">No wait</option>
+      <option value="250">0.25 seconds</option>
+      <option value="500">0.5 seconds</option>
+      <option value="1000">1 second</option>
+      <option value="2000">2 seconds</option>
+    </select>
+  </div>
+  <p class="hint">With a headset you can talk over an answer to stop it. With speakers, the app doesn't listen while it speaks. When you hold the button, the space bar works too.</p>
+  <label><input id="automatic" type="checkbox"> Send by itself when I stop speaking</label>
+  <p class="hint">Once your words are written, you have the time above to say more. When this is off, press the button to start, and press it again to send.</p>
+  <label><input id="progress" type="checkbox"> Say how long work is going</label>
+
+  <h2 id="notices-section" tabindex="-1">Shortcut and notifications</h2>
+  <label><input id="shortcut" type="checkbox"> Talk from any app with <kbd id="shortcut-name"></kbd></label>
+  <p class="hint">Press it once to turn the microphone on, and again to turn it off. If you hold a button to talk, the second press sends what you said.</p>
+  <label><input id="notify" type="checkbox"> Notify me when long work ends</label>
+
   <h2 id="runners-section" tabindex="-1">Other computers</h2>
   <p class="hint">A runner on another computer lets you use its agents. Its owner chooses which agents and folders.</p>
   <ul id="runners" class="plain"></ul>
@@ -210,7 +235,7 @@
     <div class="row"><button id="pairing-copy" type="button">Copy</button> <button id="pairing-cancel" type="button">Cancel</button></div>
   </div>
 
-  <h2>History</h2>
+  <h2 id="history-section" tabindex="-1">History</h2>
   <label><input id="history-on" type="checkbox"> Keep conversations on this computer</label>
   <label>Remove them after
     <select id="history-days">
@@ -223,12 +248,13 @@
   <button id="delete-history" type="button">Delete all conversations</button>
   <p class="hint">Claude Code, Codex and OpenCode keep their own records, which this does not delete. Sound is never stored.</p>
 
-  <h2>Check this computer</h2>
+  <h2 id="about-section" tabindex="-1">About</h2>
+  <p id="version"></p>
   <p class="hint">Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>
   <button id="check" type="button">Run check</button>
   <p id="checking" role="status"></p>
   <ul id="results"></ul>
-  <p id="version" class="hint"></p>
+  <div id="guide-back" class="card" hidden><span></span> <button type="button" class="small primary" data-view="talk">Back to the guide</button></div>
 </section>
 </main>
 <dialog id="confirm" aria-labelledby="confirm-text">

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {shown} from "./view.mjs";
+import {shown, trouble} from "./view.mjs";
 
 test("the dock shows the most important state", () => {
   // Each step takes away what was shown before.
@@ -20,8 +20,14 @@ test("the dock shows the most important state", () => {
     [{microphone: "on", phase: "listening"}, "Listening", "The microphone is on."],
     [{microphone: "off", phase: "idle"}, "Not set up yet", "Step 2 of 4"],
     [{setup: 0}, "Needs you", "An earlier request has ended."],
-    [{ended: false}, "Not listening", "Hold the button or the space bar."],
-    [{holding: false}, "Not listening", ""],
+    [{ended: false, trouble: {deaf: true, text: "No Earshot"}}, "Not ready", "No Earshot"],
+    [{phase: "listening"}, "Not ready", "No Earshot"],
+    [{trouble: {deaf: false, text: "No Mouthpiece"}}, "Listening", "No Mouthpiece"],
+    [{phase: "idle"}, "Not listening", "No Mouthpiece"],
+    [{trouble: null}, "Not listening", "Hold the button or the space bar."],
+    [{holding: false}, "Not listening", "Ready. The speech servers answer."],
+    [{trouble: undefined}, "Not listening", ""],
+    [{phase: "pausing", manual: true}, "Hearing you", "Go on, or press Stop and send."],
   ];
   for (const [change, state, detail] of steps) {
     Object.assign(s, change);
@@ -29,4 +35,16 @@ test("the dock shows the most important state", () => {
     assert.deepEqual([got.state, got.detail], [state, detail]);
     assert.ok(readFileSync(new URL("index.html", import.meta.url), "utf8").includes(`id="g-${got.mark}"`));
   }
+});
+
+test("whether the app can be used normally", () => {
+  const row = (state, inUse = state === "works") => ({saved: true, state, inUse});
+  const say = (earshot, mouthpiece) => trouble({earshot, mouthpiece})?.text;
+  assert.equal(trouble({earshot: null, mouthpiece: []}), undefined);
+  assert.equal(trouble({earshot: [row("unreachable"), row("works")], mouthpiece: [row("works")]}), null);
+  assert.equal(say([row("works")], [row("unreachable"), row("token_refused")]), "Mouthpiece refused the token, so answers are only shown.");
+  assert.equal(say([row("unreachable")], [row("works")]), "Earshot is not reachable, so it can't hear you. You can type.");
+  assert.equal(say([row("unreachable")], [row("unreachable")]), "Earshot and Mouthpiece are not reachable. You can type, and read the answers.");
+  // One that was only found is not used.
+  assert.equal(say([{saved: false, state: "found"}], [row("needs_token")]), "Earshot has no address, and Mouthpiece needs a token. You can type, and read the answers.");
 });

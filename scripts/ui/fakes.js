@@ -3,28 +3,41 @@ const fakes = globalThis.fakes = {
   chimes: 0, spoken: [], runs: {}, sound: null, onBlock: null, heard: [],
   agents: {problem: "", settings: "runner.json", runners: [{id: "local", name: "This computer", os: "test", clis: [], online: true,
     agents: [{name: "Elliot", cli: "claude", model: "haiku"}, {name: "Mina", cli: "codex"}]}]},
-  settings: {earshot: {urls: ["http://127.0.0.1:1"], token_file: "", token_in: "keychain"}, mouthpiece: {urls: [], token_file: "", token_in: ""},
-    microphone: "", language: "", voice: "female", listening: "hands-free", output: "speakers", pause_ms: 1200, progress: true, shortcut: false, notify: false,
-    history: {on: true, days: 0}, setup_done: false, keychain: true, file: "config.json", problem: ""},
+  settings: {earshot: {urls: ["http://127.0.0.1:1"], token_file: "", token_in: "keychain"}, mouthpiece: {urls: ["http://127.0.0.1:2"], token_file: "", token_in: ""},
+    microphone: "", language: "", voice: "female", listening: "hands-free", output: "speakers", wait_ms: 250, automatic: true, progress: true, shortcut: false, notify: false,
+    history: {on: true, days: 0}, setup_done: false, discovery: false, keychain: true, file: "config.json", problem: ""},
   local: {runner: "This computer", agents: [{name: "Elliot", cli: "claude", workspace: "/w"}], file: "runner.json", problem: ""},
   conversations: [{id: "c1", runner: "This computer", agent: "Elliot", title: "An old question", turns: 2, started: 1, updated: 2}],
   approvals: [], waiting: [], paired: [{id: "r1", name: "Attic", computer: "attic.local", os: "linux", build: "1", online: false, problem: ""}],
   listener: {address: "", port: 47800, every: false, listening: false, problem: "", addresses: [{address: "100.64.0.5", interface: "utun", kind: "tailnet"}]},
-  state: null, calls: [], broken: {},
+  state: null, calls: [], broken: {}, health: {"http://127.0.0.1:2": "unreachable"}, // the state of a server, by address
+  network: {earshot: [{name: "Studio Mac", url: "http://studio.local:8090", token: true, version: "1.2 (0123456789ab)", unable: false, open: true}, {name: "Attic", url: "https://attic.example.ts.net/earshot", token: false, version: "", unable: true, open: false}], mouthpiece: []},
   handlers: {
     Settings: () => structuredClone(fakes.settings),
     SaveSettings: (c) => {
       if (fakes.broken.SaveSettings) throw new Error(fakes.broken.SaveSettings);
       const {earshot, mouthpiece, ...rest} = c;
       Object.assign(fakes.settings, rest);
-      if (earshot?.token) fakes.settings.earshot.token_in = "keychain";
+      if (earshot && "token" in earshot) fakes.settings.earshot.token_in = earshot.token ? "keychain" : "";
       if (mouthpiece?.urls) fakes.settings.mouthpiece.urls = mouthpiece.urls;
       if (earshot?.urls) fakes.settings.earshot.urls = earshot.urls;
       fakes.calls.push(["SaveSettings", c]);
       return structuredClone(fakes.settings);
     },
-    TestServer: (name, c) => { if (!c.urls.length) throw new Error(`${name} has no address`); },
-    FindServers: (name) => name === "earshot" ? [{name: "Studio Mac", url: "http://studio.local:8090", token: true, version: "1.2 (0123456789ab)", unable: false}, {name: "Attic", url: "http://attic.example.ts.net/earshot", token: false, version: "", unable: true}] : [],
+    Servers: (search, quiet) => {
+      fakes.calls.push(["Servers", search, quiet]);
+      const list = (name) => {
+        const found = search ? fakes.network[name] : [];
+        const saved = fakes.settings[name].urls.map((url) => {
+          const f = found.find((f) => f.url === url);
+          return {name: new URL(url).hostname, version: "1.0", token: false, unable: false, open: false, problem: "", ...f, url, saved: true, found: Boolean(f), inUse: false, state: fakes.health[url] ?? "works"};
+        });
+        const used = saved.find((r) => r.state === "works");
+        if (used) used.inUse = true;
+        return [...saved, ...found.filter((f) => !saved.some((r) => r.url === f.url)).map((f) => ({...f, saved: false, found: true, inUse: false, problem: "", state: fakes.health[f.url] ?? "found"}))];
+      };
+      return {earshot: list("earshot"), mouthpiece: list("mouthpiece"), problem: ""};
+    },
     LocalAgents: () => structuredClone(fakes.local),
     SaveAgent: (name, agent) => { fakes.local.agents = [...fakes.local.agents.filter((a) => a.name !== name), agent]; return structuredClone(fakes.local); },
     RemoveAgent: (name) => { fakes.local.agents = fakes.local.agents.filter((a) => a.name !== name); return structuredClone(fakes.local); },

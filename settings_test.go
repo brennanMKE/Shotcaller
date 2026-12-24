@@ -75,7 +75,7 @@ type object map[string]any
 func TestSaveSettings(t *testing.T) {
 	path, k := filepath.Join(t.TempDir(), "config.json"), &keychain.Memory{}
 	s := settingsService(t, path, k)
-	if v := s.Settings(); v.SetupDone || !v.Keychain || v.Earshot.TokenIn != "" || v.PauseMS != 1200 {
+	if v := s.Settings(); v.SetupDone || !v.Keychain || v.Earshot.TokenIn != "" || v.WaitMS != 250 || !v.Automatic {
 		t.Errorf("first run: got %+v", v)
 	}
 	url := speechServer(t, testToken)
@@ -113,7 +113,7 @@ func TestSaveSettings(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 
-	for _, bad := range []object{{"voice": "robot"}, {"vioce": "male"}, {"pause_ms": "long"},
+	for _, bad := range []object{{"voice": "robot"}, {"vioce": "male"}, {"wait_ms": "long"},
 		{"earshot": object{"urls": []string{"mac.local"}}},
 		{"earshot": object{"token": testToken + " x"}},
 		{"earshot": object{"token": testToken, "token_file": path}},
@@ -187,30 +187,6 @@ func TestBrokenSettings(t *testing.T) {
 	}
 	if _, err := os.Stat(s.history.path); err != nil {
 		t.Error("history is not used at once")
-	}
-}
-
-func TestTestServer(t *testing.T) {
-	s := settingsService(t, filepath.Join(t.TempDir(), "config.json"), &keychain.Memory{})
-	url, token, wrong := speechServer(t, testToken), testToken, "wrong-token"
-	try := func(c ServerChange) error { return s.TestServer(t.Context(), "mouthpiece", c) }
-	if err := try(ServerChange{URLs: []string{url}, Token: &token}); err != nil {
-		t.Error(err)
-	}
-	if err := try(ServerChange{URLs: []string{url}, Token: &wrong}); err == nil || strings.Contains(err.Error(), wrong) {
-		t.Errorf("got %v", err)
-	}
-	if v := s.Settings(); v.Mouthpiece.TokenIn != "" || slices.Contains(v.Mouthpiece.URLs, url) {
-		t.Errorf("a test changed the settings: %+v", v)
-	}
-	if _, err := save(t, s, object{"mouthpiece": object{"token": token}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := try(ServerChange{URLs: []string{url}}); err != nil {
-		t.Errorf("with the saved token: %v", err)
-	}
-	if err := s.TestServer(t.Context(), "earshot", ServerChange{URLs: []string{url}, Token: &token}); err == nil {
-		t.Error("took Mouthpiece for Earshot")
 	}
 }
 

@@ -27,6 +27,7 @@ type Service struct {
 	reporting  sync.Mutex // held to write the report
 	reported   bool       // the complete report is written
 	problem    string     // why the settings could not be used
+	finding    finding
 }
 
 // Startup tells the page where it is running, and whether to check audio and quit.

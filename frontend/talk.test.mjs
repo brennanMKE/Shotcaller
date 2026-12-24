@@ -46,20 +46,28 @@ function rig(texts = []) {
 test("listening gives a turn after a pause", async () => {
   const r = rig(["Run the tests."]);
   assert.equal(await r.listener.start(), true);
-  await r.sound(1, 0.001); await r.sound(1, 0.2); await r.sound(1, 0.001);
+  await r.sound(1, 0.001); await r.sound(1, 0.2); await r.sound(0.8, 0.001);
   assert.deepEqual([r.turns, r.partial, r.hearing], [[], ["Run the tests."], [false, "speaking", "transcribing", "waiting"]]);
-  await r.sound(1, 0.001);
+  await r.sound(0.2, 0.001);
   assert.deepEqual([r.turns, r.hearing.at(-1), r.sent], [["Run the tests."], false, [1.9]]);
   assert.ok(Math.abs(r.ended - 2000) <= 40, `${r.ended}`);
   r.listener.stop();
   assert.deepEqual([r.open, r.hearing.at(-1)], [0, false]);
 });
 
-test("a pause to think does not end the turn", async () => {
-  const r = rig(["Take the first file and", "delete it."]);
+test("the wait for more, and ending turns by hand, can change while listening", async () => {
+  const r = rig(["Take the first file and", "delete it.", "Now the", "second."]);
   await r.listener.start();
-  await r.sound(1, 0.2); await r.sound(2, 0.001); await r.sound(1, 0.2); await r.sound(2, 0.001);
+  await r.sound(0.1, 0.001);
+  r.listener.wait = () => 2; r.listener.tune();
+  await r.sound(1, 0.2); await r.sound(2, 0.001); await r.sound(1, 0.2); await r.sound(3, 0.001);
   assert.deepEqual(r.turns, ["Take the first file and delete it."]);
+  r.listener.automatic = () => false; r.listener.tune();
+  await r.sound(1, 0.2); await r.sound(20, 0.001); await r.sound(1, 0.2);
+  assert.equal(r.turns.length, 1);
+  r.listener.finish(); r.listener.stop(); // the second press of the button
+  await r.sound(0, 0); await new Promise(setImmediate);
+  assert.deepEqual(r.turns.slice(1), ["Now the second."]);
 });
 
 test("a noise is no turn", async () => {

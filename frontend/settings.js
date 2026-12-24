@@ -3,18 +3,26 @@ import {microphones} from "./microphone.js";
 import {$, button, confirm, describe, element, report} from "./ui.js";
 
 const servers = {
-  earshot: {title: "Earshot", about: "turns speech into text", example: "http://127.0.0.1:8090"},
-  mouthpiece: {title: "Mouthpiece", about: "reads answers aloud", example: "http://127.0.0.1:8091"},
+  earshot: {title: "Earshot", example: "http://127.0.0.1:8090", unable: "Can't transcribe now"},
+  mouthpiece: {title: "Mouthpiece", example: "http://127.0.0.1:8091", unable: "Can't speak now"},
 };
 
-// Whether others on the network could listen. Tailscale encrypts by itself.
-const open = (url) => /^http:/.test(url) && !/^http:\/\/[^/:]+\.ts\.net([:/]|$)/.test(url);
+const states = { // of a server: how it looks, and the words
+  works: ["good", "Works"],
+  unreachable: ["bad", "Not reachable"],
+  needs_token: ["warn", "Needs a token"],
+  token_refused: ["bad", "Token refused"],
+  other: ["bad", "Another kind of server"],
+  found: ["found", "Found"],
+};
 
 // onChange(settings) follows every change. busy(runner) says whether requests
-// are running there. onTest(name, ok) follows each test of a server.
-export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDeleted, busy}) {
+// are running there. onServers(rows) follows each look at the
+// servers, with what is known about each kind.
+export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDeleted, busy}) {
   let settings = null;
   let local = null; // the agents on this computer
+  const rows = {earshot: null, mouthpiece: null}; // as Servers returned them
   let editing = ""; // the agent in the form; empty for a new one
 
   function use(next) {
@@ -46,9 +54,13 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     $("mode").value = settings.listening === "push-to-talk" ? "hold" : settings.output;
     $("language").value = settings.language;
     $("voice").value = settings.voice;
-    select("pause", settings.pause_ms, `${settings.pause_ms / 1000} seconds`);
+    select("wait", settings.wait_ms, `${settings.wait_ms / 1000} seconds`);
+    $("automatic").checked = settings.automatic;
+    $("wait").disabled = !settings.automatic;
     $("progress").checked = settings.progress;
     $("notify").checked = settings.notify;
+    $("discovery").checked = settings.discovery;
+    $("find-hint").hidden = settings.discovery;
     $("shortcut").checked = settings.shortcut;
     $("history-on").checked = settings.history.on;
     select("history-days", settings.history.days, `${settings.history.days} days`);
@@ -65,99 +77,140 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     $("microphone").value = settings.microphone;
   }
 
+  const changing = {}; // a new token is being typed in place of the saved one
   function drawServer(name) {
     const form = $(name);
     if (!form.firstChild) {
-      const {title, about, example} = servers[name];
-      form.append(element("h3", {textContent: title}), element("p", {className: "hint", textContent: `${title} ${about}.`}),
-        element("div", {className: "fields"},
-          element("label", {htmlFor: `${name}-urls`, textContent: "Addresses"}),
-          element("textarea", {id: `${name}-urls`, rows: 2, spellcheck: false, placeholder: example}),
-          element("label", {htmlFor: `${name}-token`, textContent: "Token"}),
-          element("span", {className: "row"},
-            element("input", {id: `${name}-token`, type: "password", autocomplete: "off"}),
-            button("Use a file…", async () => {
-              const file = await call("ChooseTokenFile");
-              if (file && await sure("Use this file?") && await save({[name]: {token_file: file}})) test(name);
-            }))),
-        element("p", {id: `${name}-saved`, className: "hint"}),
-        element("p", {id: `${name}-status`}),
-        element("ul", {id: `${name}-found`, className: "plain"}),
-        element("div", {className: "row"}, Object.assign(button("Find on this network", () => find(name)), {id: `${name}-find`}), button("Test", () => test(name)), element("button", {textContent: "Save"}),
-          Object.assign(button("Remove token", async () => { if (await sure("Remove the token?")) save({[name]: {token: "", token_file: ""}}); }), {id: `${name}-remove`})));
-      $(`${name}-status`).setAttribute("role", "status");
+      const {title, example} = servers[name];
+      const field = (id, properties, text, ...more) => element("div", {id: `${name}-${id}-row`, className: "row"},
+        Object.assign(element("input", {id: `${name}-${id}`, autocomplete: "off", spellcheck: false, ...properties})), element("button", {className: "small", textContent: text}), ...more);
+      form.append(
+        element("div", {className: "row"}, element("span", {id: `${name}-saved`, className: "hint"}),
+          Object.assign(button("Change", () => {
+            changing[name] = true;
+            drawServer(name);
+            $(`${name}-token`).focus();
+          }, `Change the token of ${title}`), {id: `${name}-change`, className: "small"}),
+          Object.assign(button("Remove token", async () => {
+            if (await sure("Remove the token?") && await save({[name]: {token: "", token_file: ""}})) look();
+          }), {id: `${name}-remove`, className: "small"})),
+        field("token", {type: "password", placeholder: "Token", ariaLabel: `Token of ${title}`}, "Save", Object.assign(button("Use a file…", async () => {
+          const file = await call("ChooseTokenFile");
+          if (!file || !await sure("Use this file?") || !await save({[name]: {token_file: file}})) return;
+          changing[name] = false;
+          drawServer(name);
+          look();
+        }), {className: "small"})),
+        field("address", {placeholder: example, ariaLabel: `Address of ${title}`}, "Add"));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (!await save({[name]: typed(name)})) return;
-        drawAddresses(name);
-        $(`${name}-token`).value = "";
-        test(name);
+        const address = $(`${name}-address`).value.trim(), token = $(`${name}-token`).value;
+        if (!address && !token) return;
+        if (!await save({[name]: {...(address && {urls: first(name, address)}), ...(token && {token})}})) return;
+        $(`${name}-address`).value = $(`${name}-token`).value = "";
+        changing[name] = false;
+        drawServer(name);
+        look();
       });
     }
-    const server = settings[name];
-    if ($(`${name}-urls`).value === ($(`${name}-urls`).dataset.drawn ?? "")) drawAddresses(name); // nothing typed
-    $(`${name}-saved`).textContent = {file: `The token is in ${server.token_file}`, keychain: "A token is in the keychain."}[server.token_in] ?? "No token is saved.";
-    $(`${name}-remove`).hidden = !server.token_in;
+    const {token_in, token_file} = settings[name];
+    $(`${name}-saved`).textContent = {file: `The token is in ${token_file}`, keychain: "A token is in the keychain."}[token_in] ?? "No token is saved.";
+    $(`${name}-remove`).hidden = $(`${name}-change`).hidden = !token_in;
+    $(`${name}-token-row`).hidden = Boolean(token_in) && !changing[name];
+    drawRows(name);
   }
 
-  function drawAddresses(name) {
-    $(`${name}-urls`).value = settings[name].urls.join("\n");
-    $(`${name}-urls`).dataset.drawn = $(`${name}-urls`).value;
+  const first = (name, address) => [address, ...settings[name].urls.filter((url) => url !== address)]; // it is tried before the others
+
+  const drawn = {};
+  function drawRows(name) {
+    // Until the first answer, the saved ones are there without a state.
+    const list = rows[name] ?? settings[name].urls.map((url) => ({name: url, url, saved: true}));
+    if (drawn[name] === (drawn[name] = JSON.stringify([list, settings[name].token_in]))) return; // keep the focus where it is
+    const {title, unable} = servers[name];
+    $(`${name}-list`).replaceChildren(...list.map((r, i) => {
+      const chip = ([kind, text]) => element("span", {className: `chip ${kind}`, textContent: text});
+      const chips = r.state === "unable" ? [["warn", unable]] : r.state ? [states[r.state], ...(r.unable && !r.saved ? [["warn", unable]] : [])] : [["found", "Checking…"]];
+      const tailnet = /\.ts\.net([:/]|$)/.test(r.url); // it can be found without Tailscale, but not used
+      const about = [r.name !== r.url && r.url, r.version && `version ${r.version}`, r.inUse && "in use", r.token && !r.state.includes("token") && "needs a token", r.open && "not encrypted",
+        r.saved && r.found && "also found on this network", r.state === "unreachable" && tailnet && "Is Tailscale connected on this computer?", ["token_refused", "other"].includes(r.state) && r.problem];
+      const use = async () => {
+        if (!r.saved && (settings[name].token_in || r.open)) {
+          const asks = [`Use ${r.name} at ${r.url} as ${title}?`, settings[name].token_in && `It will get your ${title} token.`, "Use only a computer that you know.",
+            r.open && `The connection is not encrypted, so others on this network could read the token and ${name === "earshot" ? "hear what you say" : "what is said"}.`];
+          if (!await confirm(asks.filter(Boolean).join(" "), "Use it")) return;
+        }
+        if (!await save({[name]: {urls: first(name, r.url)}})) return;
+        await look();
+        if (r.token && !settings[name].token_in) $(`${name}-token`).focus();
+      };
+      const remove = async () => {
+        if (await save({[name]: {urls: settings[name].urls.filter((url) => url !== r.url)}})) look();
+      };
+      const buttons = element("div", {className: "row"});
+      if (!r.saved && r.state !== "other") buttons.append(Object.assign(button("Use", use, `Use ${r.name} as ${title}`), {className: "small primary"}));
+      if (r.saved && i && r.state === "works" && !r.inUse) buttons.append(Object.assign(button("Use first", use, `Use ${r.name} before the others`), {className: "small"}));
+      if (r.saved) buttons.append(Object.assign(button("Remove", remove, `Remove ${r.name}`), {className: "small"}));
+      return element("li", {}, element("div", {className: "about"}, element("div", {className: "row"}, element("strong", {textContent: r.name}), ...chips.map(chip)),
+        element("p", {className: "hint", textContent: about.filter(Boolean).join(" · ")})), buttons);
+    }));
   }
 
-  const typed = (name) => ({
-    urls: $(`${name}-urls`).value.split(/\s+/).filter(Boolean),
-    ...($(`${name}-token`).value && {token: $(`${name}-token`).value}),
-  });
-
-  // Lists the servers that announce themselves. Anyone on the network can do
-  // that, so an address is used only after a click, and gets a token only with
-  // Test or Save.
-  async function find(name) {
-    const {title} = servers[name];
-    $(`${name}-find`).disabled = true;
-    $(`${name}-found`).replaceChildren();
-    report(`${name}-status`, "Looking…");
+  // Asks how the servers are. With search it also looks on the network, which
+  // needs a person's click the first time. A quiet look never makes the
+  // keychain ask for something.
+  let looks = 0, searching = null;
+  async function look(search = false, quiet = false) {
+    const mine = ++looks;
+    if (search) {
+      searching = mine;
+      $("find").disabled = true;
+      report("find-status", "Looking… This takes 2 seconds.");
+    }
     try {
-      const found = await call("FindServers", name);
-      $(`${name}-found`).replaceChildren(...found.map((server) => element("li", {},
-        element("div", {className: "about"}, server.name, element("small", {className: "hint", textContent: [server.url, server.version && `version ${server.version}`, server.token && "needs a token", open(server.url) && "not encrypted", server.unable && `can't ${name === "earshot" ? "transcribe" : "speak"} now`].filter(Boolean).join(", ")})),
-        button("Use", () => {
-          $(`${name}-urls`).value = [...new Set([server.url, ...typed(name).urls])].join("\n");
-          $(`${name}-found`).replaceChildren();
-          report(`${name}-status`, server.token && !settings[name].token_in && !$(`${name}-token`).value ? "Enter its token, then select Save." : "Select Save to use it.");
-        }, `Use ${server.name}`))));
-      report(`${name}-status`, found.length ? "Use only a computer that you know. It gets your token when you select Test or Save." :
-        `No ${title} was found on this network. If the system asked whether Shotcaller may use the local network, allow it and look again. Otherwise type the address, for example if you reach it over Tailscale.`);
+      const next = await call("Servers", search, quiet);
+      if (mine === looks || search) {
+        for (const name of Object.keys(servers)) {
+          // A look without a search doesn't know what the last search found.
+          const before = search ? [] : (rows[name] ?? []).filter((r) => r.found);
+          rows[name] = next[name].map((r) => ({...before.find((b) => b.url === r.url && b.saved), ...r, ...(before.some((b) => b.url === r.url) && {found: true, name: before.find((b) => b.url === r.url).name})}));
+          rows[name].push(...before.filter((b) => !b.saved && !rows[name].some((r) => r.url === b.url)));
+          drawRows(name);
+        }
+        onServers(rows);
+      }
+      if (search) {
+        const count = Object.values(rows).flat().filter((r) => r.found).length;
+        report("find-status", next.problem || (count ? `Found ${count} ${count === 1 ? "server" : "servers"}. Use only a computer that you know.` :
+          "Nothing was found on this network. If your computer asked whether Shotcaller may use the local network, allow it and look again. Servers on Tailscale are not found this way: type their address."), next.problem ? "error" : "");
+      }
     } catch (error) {
-      report(`${name}-status`, describe(error), "error");
+      report("find-status", describe(error), "error");
     } finally {
-      $(`${name}-find`).disabled = false;
+      if (searching === mine) {
+        searching = null;
+        $("find").disabled = false;
+        $("find").textContent = "Look again";
+      }
     }
   }
 
-  // Tests what is in the form, saved or not.
-  async function test(name) {
-    report(`${name}-status`, "Testing…");
-    try {
-      await call("TestServer", name, typed(name));
-      report(`${name}-status`, "It works.", "good");
-      onTest(name, true);
-      return true;
-    } catch (error) {
-      const tailnet = typed(name).urls.some((url) => /\.ts\.net([:/]|$)/.test(url)); // it can be found without Tailscale, but not used
-      report(`${name}-status`, describe(error) + (tailnet ? " Is Tailscale connected on this computer?" : ""), "error");
-      onTest(name, false);
-      return false;
-    }
+  async function find() {
+    if (searching) return;
+    if (!settings.discovery) await save({discovery: true});
+    await look(true);
   }
+  $("find").addEventListener("click", find);
+  $("discovery").addEventListener("change", () => save({discovery: $("discovery").checked}));
+  setInterval(() => { if (settings && !searching) look(false, $("settings").hidden); }, 60_000);
 
   $("mode").addEventListener("change", () => save($("mode").value === "hold" ? {listening: "push-to-talk"} : {listening: "hands-free", output: $("mode").value}));
   for (const [id, change] of Object.entries({
     microphone: () => ({microphone: $("microphone").value}),
     language: () => ({language: $("language").value}),
     voice: () => ({voice: $("voice").value}),
-    pause: () => ({pause_ms: Number($("pause").value)}),
+    wait: () => ({wait_ms: Number($("wait").value)}),
+    automatic: () => ({automatic: $("automatic").checked}),
     progress: () => ({progress: $("progress").checked}),
     "history-on": () => ({history: {...settings.history, on: $("history-on").checked}}),
     "history-days": () => ({history: {...settings.history, days: Number($("history-days").value)}}),
@@ -259,7 +312,10 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
       }
     },
     save,
-    test,
+    look,
+    find,
+    // Follows when Settings opens.
+    open: () => searching ? undefined : look(settings.discovery),
     get current() { return settings; },
     get local() { return local; },
   };

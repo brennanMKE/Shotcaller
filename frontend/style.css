@@ -138,6 +138,24 @@ code, pre { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .plain li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 9px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .plain .about { flex: 1; min-width: 10rem; overflow-wrap: anywhere; }
 .plain .about small { display: block; }
+#settings-index { display: flex; flex-wrap: wrap; gap: 6px; }
+#settings-index button { min-height: 28px; padding: 0 10px; border-radius: 14px; font-size: 13px; }
+.group { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.group > header { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px; border: 0; }
+.group li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--line); }
+.group strong, .group .hint { overflow-wrap: anywhere; }
+.group form { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.group input { flex: 1 1 10rem; }
+.chip { padding: 1px 8px 1px 6px; border: 1px solid currentColor; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip.good { color: var(--good); }
+.chip.good::before { content: "✓ "; }
+.chip.bad { color: var(--bad); }
+.chip.bad::before { content: "✕ "; }
+.chip.warn { color: var(--on-accent); background: var(--accent); border-color: light-dark(var(--ink), var(--accent)); }
+.chip.warn::before { content: "! "; }
+.chip.found { color: var(--muted); }
+.chip.found::before { content: "○ "; }
+#guide-back { position: sticky; bottom: -8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 .fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; align-items: center; }
 .fields > select { justify-self: start; max-width: 100%; }
 .fields input, .fields textarea { width: 100%; }

@@ -46,12 +46,14 @@ type Options struct {
 	Voice      string  `json:"voice"`      // female or male
 	Listening  string  `json:"listening"`  // hands-free or push-to-talk
 	Output     string  `json:"output"`     // speakers: ignore the microphone while speaking; headset: don't
-	PauseMS    int     `json:"pause_ms"`   // the quiet that ends a turn
+	Automatic  bool    `json:"automatic"`  // a turn ends by itself; otherwise the person ends it with the button
+	WaitMS     int     `json:"wait_ms"`    // how long a person can go on once their words are written
 	Progress   bool    `json:"progress"`   // speak about progress during long work
 	History    History `json:"history"`
 	Shortcut   bool    `json:"shortcut"`   // a system-wide key turns the microphone on and off
 	Notify     bool    `json:"notify"`     // when long work ends
 	SetupDone  bool    `json:"setup_done"` // the first-run guide is finished
+	Discovery  bool    `json:"discovery"`  // Settings looks on the network; a person has asked for it once
 }
 
 // History says what the app stores of conversations.
@@ -62,13 +64,12 @@ type History struct {
 
 // Limits of the options.
 const (
-	MinPauseMS = 300
-	MaxPauseMS = 10_000
-	MaxDays    = 36_500
+	MaxWaitMS = 10_000
+	MaxDays   = 36_500
 )
 
 func defaults() Options {
-	return Options{Voice: "female", Listening: "hands-free", Output: "speakers", PauseMS: 1200, Progress: true, History: History{On: true}}
+	return Options{Voice: "female", Listening: "hands-free", Output: "speakers", Automatic: true, WaitMS: 250, Progress: true, History: History{On: true}}
 }
 
 func (o Options) check() error { return o.repair() }
@@ -94,9 +95,9 @@ func (o *Options) repair() error {
 			*f.value = f.standard
 		}
 	}
-	if o.PauseMS < MinPauseMS || o.PauseMS > MaxPauseMS {
-		wrong = errors.Join(wrong, fmt.Errorf("pause_ms must be from %d to %d", MinPauseMS, MaxPauseMS))
-		o.PauseMS = standard.PauseMS
+	if o.WaitMS < 0 || o.WaitMS > MaxWaitMS {
+		wrong = errors.Join(wrong, fmt.Errorf("wait_ms must be from 0 to %d", MaxWaitMS))
+		o.WaitMS = standard.WaitMS
 	}
 	if o.History.Days < 0 || o.History.Days > MaxDays {
 		wrong = errors.Join(wrong, fmt.Errorf("history days must be from 0 to %d", MaxDays))

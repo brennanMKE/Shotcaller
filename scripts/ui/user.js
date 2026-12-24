@@ -48,27 +48,38 @@
   const accept = async () => { $("confirm-yes").click(); await settle(); };
   const calls = (name) => fakes.calls.filter((c) => c[0] === name).at(-1)?.slice(1);
 
+  // The state, details and buttons of each server.
+  const rowsOf = (name) => [...document.querySelectorAll(`#${name}-list li`)].map((li) => [[...li.querySelectorAll(".chip")].map((c) => c.textContent).join(" "), li.querySelector("p").textContent, ...[...li.querySelectorAll("button")].map((b) => b.textContent)]);
+
   const tests = {
     "the first start": async () => {
       equal([visible("guide"), document.querySelectorAll("#log > li").length, last("agent")], [true, 2, "Stopped."], "the last conversation");
       equal(document.querySelector("#log strong").textContent, "old", "formatted");
       const steps = () => [...document.querySelectorAll("#steps li")].map((li) => li.hasAttribute("data-done"));
       equal(steps(), [false, false, true, true], "guide");
-      await settings.test("earshot"); works.mouthpiece = true; drawGuide();
-      equal(steps()[0], true, "servers tested");
+      equal([text("state"), text("status"), visible("allow")], ["Not set up yet", "Step 1 of 4", false], "the first step");
+      fakes.network.mouthpiece = [{name: "Studio Mac", url: "https://studio.example/m", token: false, version: "", unable: false, open: false}];
+      await click("guide-find");
+      equal([visible("settings"), visible("guide-back"), fakes.settings.discovery], [true, true, true], "looks on the network");
+      [...document.querySelectorAll("#mouthpiece-list button")].at(-1).click(); await settle();
+      equal(text("guide-back").includes("step 2 of 4"), true, "the next step");
+      document.querySelector("#guide-back button").click(); await settle();
+      equal([visible("talk"), steps()[0]], [true, true], "servers work");
       await click("allow");
       equal([steps()[1], text("listen"), fakes.onBlock], [true, "Start listening", null], "microphone allowed");
       await click("setup-done");
       equal([visible("guide"), fakes.settings.setup_done], [false, true], "closed");
       await click("new");
       equal([document.querySelectorAll("#log > li").length, calls("New")], [0, ["local", "Elliot"]], "new conversation");
+      fakes.network.mouthpiece = []; fakes.settings.mouthpiece.urls = ["http://127.0.0.1:2"]; fakes.settings.discovery = false; fakes.calls = []; fakes.health = {};
+      await settings.load(); await settings.look();
     },
     "settings": async () => {
       document.querySelector("[data-view=settings]").click(); await settle();
       equal([visible("talk"), visible("settings"), $("mode").value, text("shortcut-name")], [false, true, "speakers", "Control+Space"], "view");
-      await choose("voice", "male"); await choose("pause", "2000");
-      equal([fakes.settings.voice, fakes.settings.pause_ms], ["male", 2000], "saved");
-      await choose("pause", "1200");
+      await choose("voice", "male"); await choose("wait", "2000");
+      equal([fakes.settings.voice, fakes.settings.wait_ms], ["male", 2000], "saved");
+      await choose("wait", "250");
       await tick("progress");
       equal([fakes.settings.progress, talk.options.progress], [false, false], "progress");
       await tick("progress");
@@ -81,25 +92,58 @@
       equal([$("voice").value, text("settings-status")], ["male", "the disk is full"], "not saved");
       fakes.broken = {};
 
-      $("mouthpiece-urls").value = "http://typed.test";
-      $("earshot-urls").value = " http://a.test:1 \n http://b.test:2"; $("earshot-token").value = "secret";
+      $("mouthpiece-address").value = "http://typed.test";
+      await click("earshot-change");
+      $("earshot-address").value = " http://a.test:1 "; $("earshot-token").value = "secret";
       $("earshot").requestSubmit(); await settle();
-      equal([fakes.settings.earshot.urls, $("earshot-token").value, text("earshot-status")], [["http://a.test:1", "http://b.test:2"], "", "It works."], "server");
-      equal(calls("SaveSettings"), [{earshot: {urls: ["http://a.test:1", "http://b.test:2"], token: "secret"}}], "token sent once");
-      equal([text("mouthpiece-saved"), $("mouthpiece-urls").value], ["No token is saved.", "http://typed.test"], "the other server");
+      equal([fakes.settings.earshot.urls, $("earshot-token").value, visible("earshot-token")], [["http://a.test:1", "http://127.0.0.1:1"], "", false], "server");
+      equal(calls("SaveSettings"), [{earshot: {urls: ["http://a.test:1", "http://127.0.0.1:1"], token: "secret"}}], "token sent once");
+      equal([text("mouthpiece-saved"), $("mouthpiece-address").value, visible("mouthpiece-token")], ["No token is saved.", "http://typed.test", true], "the other server");
+      $("mouthpiece").requestSubmit(); await settle();
+      const at = (id) => { document.querySelector(`#settings-index [data-open=${id}]`).click(); return document.activeElement.id; };
+      equal([at("about-section"), at("servers")], ["about-section", "servers"], "the index");
+    },
+    "each server's state": async () => {
+      const words = [["works", "Works"], ["unreachable", "Not reachable"], ["needs_token", "Needs a token"], ["token_refused", "Token refused"], ["unable", "Can't transcribe now"], ["other", "Another kind of server"]];
+      for (const [state, want] of words) {
+        fakes.health["http://a.test:1"] = state;
+        await settings.look(); await settle();
+        equal(rowsOf("earshot")[0][0], want, state);
+      }
+      equal(rowsOf("earshot")[1], ["Works", "http://127.0.0.1:1 · version 1.0 · in use", "Remove"], "the next one is used");
+      fakes.health = {}; await settings.look(); await settle();
+      equal(rowsOf("earshot").slice(0, 2).map((r) => r.slice(2)), [["Remove"], ["Use first", "Remove"]], "both work");
+      document.querySelectorAll("#earshot-list li")[1].querySelectorAll("button")[1].click(); await settle();
+      equal(fakes.settings.earshot.urls, ["http://a.test:1"], "removed");
     },
     "servers on the network": async () => {
-      await click("mouthpiece-find");
-      equal([$("mouthpiece-found").children.length, text("mouthpiece-status").startsWith("No Mouthpiece was found")], [0, true], "none");
-      const before = $("earshot-urls").value, saved = calls("SaveSettings").length;
-      await click("earshot-find");
-      const uses = () => [...document.querySelectorAll("#earshot-found button")];
-      equal([uses().length, $("earshot-urls").value, $("earshot-find").disabled], [2, before, false], "nothing is used by itself");
-      equal([...document.querySelectorAll("#earshot-found small")].map((e) => e.textContent),
-        ["http://studio.local:8090, version 1.2 (0123456789ab), needs a token, not encrypted", "http://attic.example.ts.net/earshot, can't transcribe now"], "details");
-      uses()[0].click(); await settle();
-      equal([$("earshot-urls").value, uses().length, calls("SaveSettings").length], [`http://studio.local:8090\n${before}`, 0, saved], "chosen, and not saved yet");
-      $("earshot-urls").value = before;
+      equal(fakes.calls.some((c) => c[0] === "Servers" && c[1]), false, "no search before a click");
+      equal([visible("find-hint"), $("discovery").checked], [true, false], "it says what may come");
+      const found = fakes.network.earshot;
+      fakes.network.earshot = [];
+      await click("find");
+      equal([text("find-status").startsWith("Nothing was found"), text("find"), $("find").disabled, fakes.settings.discovery, visible("find-hint")], [true, "Look again", false, true, false], "nothing");
+      fakes.network.earshot = found;
+      document.querySelector("nav [data-view=talk]").click(); await settle();
+      document.querySelector("nav [data-view=settings]").click(); await settle();
+      equal([text("find-status"), fakes.settings.earshot.urls], ["Found 2 servers. Use only a computer that you know.", ["http://a.test:1"]], "looks again when Settings opens, and uses nothing by itself");
+      const details = [["Found", "http://studio.local:8090 · version 1.2 (0123456789ab) · needs a token · not encrypted", "Use"], ["Found Can't transcribe now", "https://attic.example.ts.net/earshot", "Use"]];
+      equal(rowsOf("earshot").slice(1), details, "details");
+      await settings.look(); await settle();
+      equal(rowsOf("earshot").slice(1), details, "still there after a look without a search");
+      const use = async (i) => { document.querySelectorAll("#earshot-list li")[i].querySelector("button").click(); await settle(); };
+      await use(1);
+      equal(["It will get your Earshot token.", "not encrypted"].map((part) => text("confirm-text").includes(part)), [true, true], "asks before a token goes there");
+      $("confirm-no").click(); await settle();
+      equal(fakes.settings.earshot.urls, ["http://a.test:1"], "not used");
+      await use(1); await accept();
+      equal([fakes.settings.earshot.urls, rowsOf("earshot").length, rowsOf("earshot")[0][1].includes("also found on this network")], [["http://studio.local:8090", "http://a.test:1"], 3, true], "used");
+      await click("earshot-remove");
+      equal([visible("earshot-token"), fakes.settings.earshot.token_in], [true, ""], "no token");
+      await use(2);
+      equal([$("confirm").open, fakes.settings.earshot.urls[0]], [false, "https://attic.example.ts.net/earshot"], "encrypted and without a token, there is nothing to ask");
+      await tick("discovery");
+      equal(fakes.settings.discovery, false, "off");
     },
     "agents on this computer": async () => {
       await click("add-agent");
@@ -124,7 +168,7 @@
       document.querySelector("[data-view=history]").click(); await settle();
       [...document.querySelectorAll("#conversations button")].at(-1).click(); await settle(); await accept();
       equal([$("conversations").children.length, fakes.conversations.length], [0, 0], "deleted");
-      document.querySelector("[data-view=talk]").click(); await settle();
+      document.querySelector("nav [data-view=talk]").click(); await settle();
       equal(document.querySelectorAll("#log > li").length, 0, "gone from the screen");
     },
     "other computers": async () => {
@@ -140,7 +184,7 @@
       equal([visible("pairing"), $("pairing-code").value, text("runners-status")], [false, "", "Den is paired."], "paired");
       document.querySelector("#runners button").click(); await settle(); await accept();
       equal($("runners").children.length, 0, "removed");
-      document.querySelector("[data-view=talk]").click(); await settle();
+      document.querySelector("nav [data-view=talk]").click(); await settle();
     },
     "requests that outlived a connection": async () => {
       await send("Take long");
@@ -220,7 +264,7 @@
       dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"})); await settle();
       equal([fakes.sound, visible("again")], [null, true], "the Escape key");
       await click("again"); await finish();
-      equal([text("state"), text("status"), visible("again")], ["Not listening", "", false], "finished");
+      equal([text("state"), text("status"), visible("again")], ["Not listening", "Ready. The speech servers answer.", false], "finished");
     },
     "stopping the agent": async () => {
       await send("Rewrite everything");
@@ -242,7 +286,7 @@
       equal([text("state"), text("status")], ["Hearing you", ""], "hearing");
       await say(0.7, 0); await say(0.1, 0);
       equal([text("status"), text("partial"), visible("done")], ["Go on, or wait…", "Run the tests, please. …", true], "a pause");
-      await say(1.2, 0);
+      await say(0.2, 0);
       equal([last("you"), visible("partial")], ["Run the tests, please.", false], "request");
       await answer("Run the tests, please.", "They all pass.");
       await finish();
@@ -260,6 +304,29 @@
       await click("stop");
       await click("listen");
       equal([text("state"), text("listen")], ["Not listening", "Start listening"], "off");
+    },
+    "sending with the button": async () => {
+      await tick("automatic");
+      equal([fakes.settings.automatic, $("wait").disabled], [false, true], "off");
+      await click("listen");
+      fakes.heard.push("First half,", "second half.");
+      await say(1, 0); await say(1, 0.2); await say(5, 0);
+      equal([text("status"), text("listen"), visible("done"), text("partial")], ["Go on, or press Stop and send.", "Stop and send", false, "First half, …"], "waits for the button");
+      await say(1, 0.2); await click("listen");
+      equal([last("you"), text("listen"), fakes.onBlock], ["First half, second half.", "Start listening", null], "sent");
+      await click("stop");
+      await tick("automatic");
+    },
+    "a speech server that does not answer": async () => {
+      for (const url of fakes.settings.earshot.urls) fakes.health[url] = "unreachable";
+      await settings.look(false, true); await settle();
+      equal([text("state"), text("status"), visible("fix"), $("send").disabled], ["Not ready", "Earshot is not reachable, so it can't hear you. You can type.", true, false], "Earshot");
+      fakes.health = Object.fromEntries(fakes.settings.mouthpiece.urls.map((url) => [url, "unreachable"]));
+      await settings.look(false, true); await settle();
+      equal([text("state"), text("status")], ["Not listening", "Mouthpiece is not reachable, so answers are only shown."], "Mouthpiece");
+      fakes.health = {};
+      await settings.look(false, true); await settle();
+      equal([text("status"), visible("fix")], ["Ready. The speech servers answer.", false], "both answer");
     },
     "a second request, and removing it": async () => {
       await send("Run the tests"); await send("Then deploy");
@@ -296,7 +363,7 @@
       await say(0.4, 0.2);
       equal([fakes.sound, text("state")], [null, "Hearing you"], "interrupted");
       fakes.heard.push("Make it shorter, please.");
-      await say(2, 0);
+      await say(1, 0); await say(0.3, 0);
       equal([last("you"), fakes.sound], ["Make it shorter, please.", null], "asked");
       await click("stop"); await click("listen");
     },
