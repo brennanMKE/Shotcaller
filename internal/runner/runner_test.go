@@ -376,3 +376,50 @@ func TestRealPaths(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A stop at any moment stops the real CLI, and the conversation goes on. The
+// agent would write a file at the end of its work.
+func TestLiveStop(t *testing.T) {
+	list := os.Getenv("SHOTCALLER_LIVE_CLIS")
+	if list == "" {
+		t.Skip("set SHOTCALLER_LIVE_CLIS to run")
+	}
+	for _, name := range strings.Fields(list) {
+		cli, model, _ := strings.Cut(name, ":")
+		t.Run(cli, func(t *testing.T) {
+			home, _ := os.UserHomeDir()
+			work, err := os.MkdirTemp(home, "shotcaller-test-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(work)
+			g := newRig(t, Agent{Name: "Elliot", CLI: cli, Model: model, Workspace: work})
+			g.config.AllowUnsandboxed = false
+			g.start()
+			if r := <-g.ask("first", "Please remember the word pelican. Answer only: yes."); r.err != nil {
+				t.Fatal(r.err)
+			}
+			for i, wait := range []time.Duration{0, 5 * time.Millisecond, 50 * time.Millisecond, 500 * time.Millisecond, 2 * time.Second} {
+				id := string(rune('a' + i))
+				got := g.ask(id, "Run this shell command and wait for it: sleep 6; touch done-"+id)
+				time.Sleep(wait)
+				g.hub.Interrupt(id)
+				select {
+				case r := <-got:
+					if !errors.Is(r.err, hub.ErrInterrupted) {
+						t.Errorf("after %v: got %+v", wait, r)
+					}
+				case <-time.After(30 * time.Second):
+					t.Fatalf("after %v: still running", wait)
+				}
+			}
+			time.Sleep(12 * time.Second)
+			if files, _ := filepath.Glob(filepath.Join(work, "done-*")); len(files) > 0 {
+				t.Errorf("the agent went on: %v", files)
+			}
+			if r := <-g.ask("last", "Which word did I ask you to remember? Answer with the word only."); r.err != nil || !strings.Contains(strings.ToLower(r.Full), "pelican") {
+				t.Errorf("the conversation is gone: %+v", r)
+			}
+		})
+	}
+}

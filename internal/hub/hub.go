@@ -67,6 +67,7 @@ type Hub struct {
 	closed   bool
 	links    map[*protocol.Link]string // open connections → runner id
 	open     map[string]int            // connections of each runner, also new ones
+	early    map[string]bool           // interrupts that came before their run
 	runners  map[string]*runnerState
 	problems map[string]string // runner id → why it was turned away
 	runs     map[string]*run
@@ -123,7 +124,7 @@ func New(opt Options) (*Hub, error) {
 	if opt.MaxLinks == 0 {
 		opt.MaxLinks = 4
 	}
-	h := &Hub{opt: opt, keyHash: sha256.Sum256([]byte(opt.Key)), open: map[string]int{},
+	h := &Hub{opt: opt, keyHash: sha256.Sum256([]byte(opt.Key)), open: map[string]int{}, early: map[string]bool{},
 		links: map[*protocol.Link]string{}, runners: map[string]*runnerState{}, problems: map[string]string{}, runs: map[string]*run{}}
 	h.load()
 	return h, nil

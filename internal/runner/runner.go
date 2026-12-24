@@ -439,7 +439,7 @@ func (r *Runner) start(t *talk, run *run) {
 			r.end(run.RunID, agent.Result{Status: runtime.StatusInterrupted})
 			return
 		}
-		t.session.Interrupt(run.RunID)
+		go t.session.Interrupt(run.RunID) // can take seconds
 	}
 	if err != nil {
 		r.end(run.RunID, failed(err.Error()))
@@ -523,7 +523,8 @@ func (r *Runner) finish(id string, result agent.Result) {
 	case result.Status == runtime.StatusCompleted:
 	case run.stopped && (result.Unsent || !next.Started):
 		m.Status, m.Error = protocol.Interrupted, ""
-	case run.stopped:
+	case run.stopped: // also when the CLI had to be ended for it
+		m.Status, m.Error = protocol.Interrupted, ""
 	case result.Unsent:
 		m = *notStarted(id, result.Err)
 	case r.closed:

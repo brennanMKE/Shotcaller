@@ -491,3 +491,12 @@ func TestNotStarted(t *testing.T) {
 		t.Errorf("got %+v", g)
 	}
 }
+
+func TestInterruptBeforeAsk(t *testing.T) {
+	h, url := setup(t, Options{})
+	connect(t, h, url)
+	h.Interrupt("1")
+	if g := wait(t, ask(h, "1")); !errors.Is(g.err, ErrInterrupted) {
+		t.Errorf("got %+v", g)
+	}
+}

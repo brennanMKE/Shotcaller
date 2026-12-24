@@ -79,6 +79,7 @@ type Session struct {
 
 	starting atomic.Bool // start holds mu
 	idle     time.Duration
+	patience time.Duration // with a CLI that ignores a stop
 }
 
 // process is one life of the CLI.
@@ -88,7 +89,7 @@ type process struct {
 	resumed bool
 	ended   int               // turns that have ended without failing
 	used    time.Time         // when a turn last ended
-	resting bool              // it was ended because it had no work
+	resting bool              // it was ended from here, and not by a fault
 	turns   []string          // sent and not ended, oldest first
 	joined  map[string]string // steered turn → the turn that has its answer
 	held    []runtime.Turn    // waiting for the running turn to end, oldest first
@@ -104,7 +105,7 @@ const (
 
 // New returns a session. resume is an earlier session's id, or empty.
 func New(cfg Config, resume string, events Events, save func(string)) *Session {
-	return &Session{idle: idleWait, cfg: cfg, resume: resume, events: events, save: save}
+	return &Session{idle: idleWait, patience: 10 * time.Second, cfg: cfg, resume: resume, events: events, save: save}
 }
 
 // Send gives the agent one message. During a turn, the message joins it if the
@@ -200,7 +201,9 @@ func (s *Session) next(p *process) {
 }
 
 // Interrupt stops the turn id, or takes it back if it is still waiting. A
-// message that joined another turn stops that turn.
+// message that joined another turn stops that turn. A CLI may ignore a stop, for
+// example while a turn begins, so this asks until the turn ends, and at last ends
+// the process. The conversation goes on in the next one.
 func (s *Session) Interrupt(id string) {
 	s.mu.Lock()
 	p := s.proc
@@ -217,23 +220,54 @@ func (s *Session) Interrupt(id string) {
 		}
 	}
 	s.mu.Unlock()
-	p.control.Lock()
-	defer p.control.Unlock()
-	s.mu.Lock()
-	_, known := p.joined[id]
-	for _, t := range p.turns {
-		known = known || t == id
-	}
-	s.mu.Unlock()
-	if known {
-		p.interrupt()
+	for limit := time.Now().Add(s.patience); ; {
+		running, err := s.interrupt(p, id)
+		if !running {
+			return
+		}
+		if time.Now().After(limit) {
+			s.mu.Lock()
+			p.resting = true
+			s.mu.Unlock()
+			ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+			defer cancel()
+			_ = p.Stop(ctx)
+			return
+		}
+		wait := 2 * time.Second // it needs a moment
+		if err != nil {
+			wait = 200 * time.Millisecond
+		}
+		select {
+		case <-p.gone:
+			return
+		case <-time.After(wait):
+		}
 	}
 }
 
-func (p *process) interrupt() {
+// interrupt asks once. It reports false if the turn is over. No other turn can
+// start meanwhile, so it never stops the wrong one.
+func (s *Session) interrupt(p *process, id string) (running bool, err error) {
+	p.control.Lock()
+	defer p.control.Unlock()
+	s.mu.Lock()
+	_, running = p.joined[id]
+	for _, t := range p.turns {
+		running = running || t == id
+	}
+	running = running && !s.stopped
+	s.mu.Unlock()
+	if !running {
+		return false, nil
+	}
+	return true, p.interrupt()
+}
+
+func (p *process) interrupt() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = p.Interrupt(ctx)
+	return p.Interrupt(ctx)
 }
 
 // Close interrupts the turn, ends the process and waits for it.
@@ -245,7 +279,7 @@ func (s *Session) Close() {
 	if p == nil {
 		return
 	}
-	p.interrupt()
+	_ = p.interrupt()
 	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
 	defer cancel()
 	_ = p.Stop(ctx)

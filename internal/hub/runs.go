@@ -180,6 +180,11 @@ func (h *Hub) Ask(ctx context.Context, id, runner, agent, conversation, text str
 	}
 	done := make(chan outcome, 1) // has room for the one outcome
 	h.mu.Lock()
+	if h.early[id] {
+		delete(h.early, id)
+		h.mu.Unlock()
+		return Answer{}, ErrInterrupted
+	}
 	of, to := h.find(runner)
 	if h.closed || to == nil || to.link == nil {
 		h.mu.Unlock()
@@ -230,7 +235,14 @@ func (h *Hub) Interrupt(id string) {
 	h.mu.Lock()
 	defer h.unlock()
 	r := h.runs[id]
-	if r == nil || r.result != nil {
+	if r == nil { // calls from the page can overtake each other
+		if len(h.early) >= 100 {
+			clear(h.early)
+		}
+		h.early[id] = true
+		return
+	}
+	if r.result != nil {
 		return
 	}
 	h.dropApprovals(func(a Approval) bool { return a.RunID == id })

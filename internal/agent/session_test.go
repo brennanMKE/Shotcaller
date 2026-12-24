@@ -112,7 +112,9 @@ func TestRest(t *testing.T) {
 // slow is a CLI that takes a moment to accept a message.
 type slow struct {
 	runtime.Runtime
-	interrupted bool
+	asked chan struct{}
+	deaf  int // stops that it ignores
+	end   func()
 }
 
 func (s *slow) Send(ctx context.Context, _ runtime.Turn) (runtime.Delivery, error) {
@@ -123,20 +125,41 @@ func (s *slow) Send(ctx context.Context, _ runtime.Turn) (runtime.Delivery, erro
 		return runtime.Started, nil
 	}
 }
-func (s *slow) Interrupt(context.Context) error    { s.interrupted = true; return nil }
+
+func (s *slow) Interrupt(context.Context) error {
+	s.asked <- struct{}{}
+	if s.deaf--; s.deaf >= 0 {
+		return errors.New("no active turn")
+	}
+	go s.end()
+	return nil
+}
 func (s *slow) Capabilities() runtime.Capabilities { return runtime.Capabilities{} }
+func (s *slow) SessionID() string                  { return "" }
+func (s *slow) Stop(context.Context) error         { s.end(); return nil }
 
 func TestStopOnTheWay(t *testing.T) {
-	s := New(Config{}, "", Events{Start: func(string) error { return nil }}, func(string) {})
-	cli := &slow{}
-	s.proc = &process{Runtime: cli, joined: map[string]string{}}
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(50*time.Millisecond, cancel)
-	if _, err := s.Send(ctx, "1", "work"); err != nil {
-		t.Fatalf("gave up although the CLI has the message: %v", err)
-	}
-	s.Interrupt("1")
-	if !cli.interrupted {
-		t.Error("the agent goes on")
+	for _, deaf := range []int{0, 2, 1000} {
+		ended := make(chan Result, 1)
+		s := New(Config{}, "", Events{Start: func(string) error { return nil }, End: func(_ string, r Result) { ended <- r }}, func(string) {})
+		s.patience = time.Second
+		cli := &slow{deaf: deaf, asked: make(chan struct{}, 100)}
+		p := &process{Runtime: cli, joined: map[string]string{}, gone: make(chan struct{})}
+		cli.end = func() { s.end(p, "1", Result{Status: runtime.StatusInterrupted}) }
+		s.proc = p
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(50*time.Millisecond, cancel)
+		if _, err := s.Send(ctx, "1", "work"); err != nil {
+			t.Fatalf("gave up although the CLI has the message: %v", err)
+		}
+		s.Interrupt("1")
+		select {
+		case <-ended:
+		case <-time.After(5 * time.Second):
+			t.Errorf("ignores %d stops: the agent goes on", deaf)
+		}
+		if n := len(cli.asked); deaf < 1000 && n != deaf+1 {
+			t.Errorf("asked %d times", n)
+		}
 	}
 }
