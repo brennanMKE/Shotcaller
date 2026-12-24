@@ -1,6 +1,6 @@
 # Shotcaller: plan
 
-This is a starting point written before any code. Items marked **Decided** come from the owner's request. Everything else is a proposal to confirm or change.
+This was written before any code. [decisions.md](decisions.md) records what has been chosen and tested since. Items marked **Decided** come from the owner's request. Everything else is a proposal to confirm or change.
 
 ## Goal
 
@@ -140,7 +140,7 @@ Speech that is misheard, or spoken by someone else in the room, can become a com
 | Linux | After the microphone test. | Karyatid uses bubblewrap: file rules only, no network host filtering. |
 | Windows | After the microphone test. | Later. Karyatid has no sandbox there and its code has not been run on Windows. |
 
-Wails v2 is the starting assumption; `v2.16.0` is installed on the development Mac. Check the state of v3 before starting, since changing later is costly.
+The app uses Wails v3, for the reasons in [decisions.md](decisions.md).
 
 ## Suggested layout
 
@@ -148,8 +148,8 @@ Wails v2 is the starting assumption; `v2.16.0` is installed on the development M
 main.go, app.go       Wails entry point and the methods the frontend calls
 frontend/             web UI; Earshot's listening modules, copied at a pinned version
 cmd/shotcaller-runner/  the runner
-internal/earshot/     Earshot client, with failover between servers
-internal/mouthpiece/  Mouthpiece client, with failover, and sentence splitting
+internal/speech/      Earshot and Mouthpiece clients, with failover between servers
+internal/config/      settings file
 internal/hub/         runner connections, pairing, runs
 internal/protocol/    messages shared by the app and the runner
 internal/runner/      agents and sessions, on Karyatid

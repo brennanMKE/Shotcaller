@@ -2,7 +2,7 @@
 
 Talk to your coding agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
-> **Status: concept.** There is no code yet. [PLAN.md](PLAN.md) has the design, the open questions and the order of work.
+> **Status: proof of concept.** The app has the whole loop, with one Claude Code agent on the same computer. It has not yet been tried with a person speaking. There is no separate runner yet. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
 
 ## How it works
 
@@ -23,6 +23,26 @@ Talk to your coding agents. Shotcaller is a desktop app that listens, works out 
 | [Karyatid](https://github.com/Kolonnade/Karyatid) | Go library the runner uses to run and sandbox agent CLIs. |
 
 Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the private network, so it can itself run on Windows or Linux.
+
+## Try it on a Mac
+
+Needs Go, Claude Code (signed in), access to the private Karyatid module, and Earshot and Mouthpiece servers on a private network.
+
+1. Create `~/Library/Application Support/Shotcaller/config.json`:
+
+   ```json
+   {
+     "earshot": {"urls": ["http://127.0.0.1:8090"], "token_file": "/path/to/earshot.token"},
+     "mouthpiece": {"urls": ["http://127.0.0.1:8091"], "token_file": "/path/to/mouthpiece.token"},
+     "agent": {"workspace": "/path/to/a/project", "model": "haiku"}
+   }
+   ```
+
+   Servers are tried in order. Leave out `token_file` for a server without authentication. The agent can read, change and run things in its workspace folder, inside Karyatid's sandbox. Without a workspace, there is no agent.
+2. Build and open the app: `scripts/build-mac.sh && open build/bin/Shotcaller.app`
+3. Select **Run check** and allow the microphone, then **Start listening**.
+
+Tests: `go test ./... && node --test frontend/*.test.mjs`. Add `SHOTCALLER_LIVE=1` to also ask the real Claude Code.
 
 ## Compared with Agora
 

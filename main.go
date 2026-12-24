@@ -1,0 +1,92 @@
+// Shotcaller is a desktop app for talking to coding agents.
+package main
+
+import (
+	"embed"
+	"flag"
+	"io/fs"
+	"log"
+	"path/filepath"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/brennanMKE/Shotcaller/internal/agent"
+	"github.com/brennanMKE/Shotcaller/internal/config"
+	"github.com/brennanMKE/Shotcaller/internal/speech"
+)
+
+//go:embed frontend
+var frontend embed.FS
+
+func main() {
+	log.SetFlags(0)
+	if err := run(); err != nil {
+		log.Fatal("shotcaller: ", err)
+	}
+}
+
+func run() error {
+	defaultConfig, err := config.Path()
+	if err != nil {
+		return err
+	}
+	configPath := flag.String("config", defaultConfig, "settings file")
+	reportPath := flag.String("check", "", "check audio, write a JSON report to this file, then quit")
+	flag.Parse()
+
+	settings, err := config.Load(*configPath)
+	if err != nil {
+		return err
+	}
+	earshotToken, err := settings.Earshot.Token()
+	if err != nil {
+		return err
+	}
+	mouthpieceToken, err := settings.Mouthpiece.Token()
+	if err != nil {
+		return err
+	}
+	assets, err := fs.Sub(frontend, "frontend")
+	if err != nil {
+		return err
+	}
+
+	// The agent must not read the settings or the tokens.
+	hide := []string{filepath.Dir(*configPath)}
+	for _, file := range []string{settings.Earshot.TokenFile, settings.Mouthpiece.TokenFile} {
+		if file != "" {
+			hide = append(hide, file)
+		}
+	}
+
+	app := application.New(application.Options{
+		Name:        "Shotcaller",
+		Description: "Talk to your coding agents",
+		Services: []application.Service{application.NewService(&Service{
+			agent: agent.New(settings.Agent.Workspace, settings.Agent.Model, hide,
+				func(step string) { application.Get().Event.Emit("step", step) }),
+			earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
+			mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
+			reportPath: *reportPath,
+		})},
+		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// Answers are spoken without a click.
+		Windows: application.WindowsOptions{AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"}},
+	})
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  "Shotcaller",
+		Width:  640,
+		Height: 760,
+		URL:    "/",
+		// The page is our own. The operating system still asks where it has a prompt.
+		Permissions: map[application.PermissionType]application.Permission{
+			application.PermissionMicrophone: application.PermissionAllow,
+			application.PermissionCamera:     application.PermissionDeny,
+		},
+		Mac: application.MacWindow{WebviewPreferences: application.MacWebviewPreferences{
+			EnableAutoplayWithoutUserAction: application.Enabled,
+		}},
+	})
+	return app.Run()
+}

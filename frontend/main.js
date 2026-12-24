@@ -1,0 +1,167 @@
+import {Call, Events} from "/wails/runtime.js";
+import {encodeWAV, fromBase64, toBase64} from "./audio.mjs";
+import {checkComputer} from "./check.js";
+import {openMicrophone, play} from "./microphone.js";
+import {TurnDetector} from "./turn.mjs";
+
+const call = (method, ...args) => Call.ByName(`main.Service.${method}`, ...args);
+const $ = (id) => document.getElementById(id);
+const describe = (error) => error?.message || String(error);
+
+let microphone = null; // open while listening is on
+let busy = false; // a request is being transcribed, answered or spoken
+let playing = null;
+let working = false; // the agent has the request
+let stopped = false; // the user stopped the current request
+
+function show(message, error = false) {
+  $("status").textContent = message;
+  $("status").toggleAttribute("data-error", error);
+}
+
+function update() {
+  $("listen").textContent = microphone ? "Stop listening" : "Start listening";
+  $("listen").setAttribute("aria-pressed", String(Boolean(microphone)));
+  $("stop").disabled = !busy;
+  $("send").disabled = $("check").disabled = busy;
+}
+
+const ready = () => show(microphone ? "Listening. The microphone is on." : "");
+
+function say(who, text) {
+  const item = document.createElement("li");
+  item.className = who;
+  item.textContent = text;
+  $("log").append(item);
+  item.scrollIntoView({block: "end"});
+}
+
+async function toggleListening() {
+  if (microphone) {
+    microphone.stop();
+    microphone = null;
+    update();
+    if (!busy) ready();
+    return;
+  }
+  $("listen").disabled = true;
+  show("Waiting for the microphone…");
+  try {
+    let detector = null;
+    const opened = await openMicrophone((block) => {
+      if (!detector) return;
+      // Until echo cancellation is proven, ignore sound while busy, or the
+      // app would answer its own voice.
+      if (busy) return detector.reset();
+      const turn = detector.push(block);
+      if (turn) takeTurn(() => transcribe(turn, opened.sampleRate));
+      else if (detector.hearing) show("Hearing you…");
+    });
+    detector = new TurnDetector(opened.sampleRate);
+    microphone = opened;
+    ready();
+  } catch (error) {
+    show(`Could not use the microphone: ${describe(error)}`, true);
+  }
+  $("listen").disabled = false;
+  update();
+}
+
+async function transcribe(blocks, sampleRate) {
+  show("Transcribing…");
+  const wav = toBase64(encodeWAV(blocks, sampleRate));
+  try {
+    return (await call("Transcribe", wav, $("language").value)).text.trim();
+  } catch (error) {
+    if (describe(error).includes("(no_speech)")) return "";
+    throw error;
+  }
+}
+
+// One request, from words to spoken answer.
+async function takeTurn(getText) {
+  if (busy) return;
+  busy = true;
+  stopped = false;
+  update();
+  try {
+    const text = await getText();
+    if (text && !stopped) {
+      say("you", text);
+      show("Working…");
+      working = true;
+      const answer = await call("Ask", text).finally(() => { working = false; });
+      say("agent", answer.full);
+      if (!stopped) await speak(answer.spoken);
+    }
+    ready();
+  } catch (error) {
+    if (stopped) ready();
+    else show(describe(error), true);
+  }
+  playing = null;
+  busy = false;
+  update();
+}
+
+async function speak(text) {
+  show("Speaking in a computer-generated voice…");
+  // Mouthpiece needs a language: Hangul means Korean.
+  const language = /[\uac00-\ud7a3]/.test(text) ? "ko" : "en";
+  const audio = fromBase64(await call("Speak", text, language));
+  if (stopped) return;
+  playing = await play(audio);
+  await playing.done;
+}
+
+$("listen").addEventListener("click", toggleListening);
+
+$("stop").addEventListener("click", () => {
+  stopped = true;
+  playing?.stop();
+  if (working) call("StopAgent");
+});
+
+$("compose").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || busy) return;
+  $("text").value = "";
+  takeTurn(async () => text);
+});
+
+Events.On("step", (event) => { if (working) show(event.data); });
+
+function addResult({name, ok, detail}) {
+  const item = document.createElement("li");
+  item.toggleAttribute("data-failed", !ok);
+  const extra = typeof detail === "string" ? detail :
+    Object.entries(detail).map(([k, v]) => `${k} ${v}`).join(", ");
+  item.textContent = `${ok ? "Passed" : "Failed"}: ${name}${extra ? ` (${extra})` : ""}`;
+  $("results").append(item);
+}
+
+async function runCheck() {
+  if (microphone) await toggleListening();
+  busy = true;
+  update();
+  $("listen").disabled = $("stop").disabled = true;
+  $("results").replaceChildren();
+  show("Checking. You will hear two short sets of tones.");
+  const results = await checkComputer({
+    checkEarshot: () => call("CheckEarshot"),
+    checkMouthpiece: () => call("CheckMouthpiece"),
+  }, addResult);
+  show("Check finished.");
+  busy = false;
+  $("listen").disabled = false;
+  update();
+  return results;
+}
+$("check").addEventListener("click", runCheck);
+
+const startup = await call("Startup");
+if (startup.autoCheck) {
+  const results = await runCheck();
+  await call("FinishCheck", JSON.stringify({os: startup.os, userAgent: navigator.userAgent, results}, null, 2));
+}

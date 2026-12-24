@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shotcaller</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/main.js"></script>
+</head>
+<body>
+<main>
+  <h1>Shotcaller</h1>
+  <div class="row">
+    <button id="listen" type="button" aria-pressed="false">Start listening</button>
+    <button id="stop" type="button" disabled>Stop answer</button>
+    <label>I speak
+      <select id="language">
+        <option value="">Any language</option>
+        <option value="en">English</option>
+        <option value="ko">Korean</option>
+      </select>
+    </label>
+  </div>
+  <p id="status" role="status"></p>
+  <ul id="log" aria-label="Conversation"></ul>
+  <form id="compose" class="row">
+    <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
+    <button id="send">Send</button>
+  </form>
+  <h2>Check this computer</h2>
+  <p>Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>
+  <button id="check" type="button">Run check</button>
+  <ul id="results"></ul>
+</main>
+</body>
+</html>
