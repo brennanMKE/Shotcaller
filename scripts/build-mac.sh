@@ -12,8 +12,10 @@
 #                 script send the disk image to Apple and staple the tickets.
 #
 # EARSHOT_PROGRAM and MOUTHPIECE_PROGRAM
-#                 the servers' own programs for Apple Silicon. With both, the app
-#                 can install the speech servers on the Mac where it runs.
+#                 the servers' own programs for Apple Silicon, with which the app
+#                 installs the speech servers on the Mac where it runs. A disk
+#                 image gets the pinned releases (build/darwin/servers.txt) by
+#                 default, and the app alone gets none.
 set -eu
 cd "$(dirname "$0")/.."
 target=${1:-app}
@@ -31,6 +33,10 @@ if [ -n "$notary" ]; then
   xcrun notarytool history --keychain-profile "$notary" >/dev/null # fail before the build
 fi
 
+if [ "$target" = dmg ] && [ -z "${EARSHOT_PROGRAM:-}${MOUTHPIECE_PROGRAM:-}" ]; then
+  scripts/servers.sh build/servers
+  EARSHOT_PROGRAM=build/servers/earshot MOUTHPIECE_PROGRAM=build/servers/mouthpiece
+fi
 version=$(cat internal/version/VERSION)
 app=build/bin/Shotcaller.app
 dmg=build/bin/Shotcaller-$version-arm64.dmg

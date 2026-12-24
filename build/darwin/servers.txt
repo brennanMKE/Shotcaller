@@ -1,0 +1,3 @@
+# The programs of the speech servers that the Mac app carries: name, version, SHA-256.
+# scripts/build-mac.sh downloads them from the releases on GitHub.
+mouthpiece 0.2.0 7a817e67ce5878194fdb83baf29f3284e9dc37dc5e2f6ebf4a2fa7c4cd259844

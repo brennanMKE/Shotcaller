@@ -7,6 +7,7 @@ go.work.sum
 
 # Wails and frontend builds
 /build/bin/
+/build/servers/
 /frontend/dist/
 /frontend/package.json.md5
 node_modules/

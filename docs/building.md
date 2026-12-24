@@ -55,7 +55,7 @@ xcrun notarytool store-credentials shotcaller-notary   # once; asks for your key
 NOTARY_PROFILE=shotcaller-notary scripts/build-mac.sh dmg
 ```
 
-The app can install the speech servers only if it carries their programs. Make them in clean copies of Earshot and Mouthpiece with `scripts/build-release.sh <folder>`, and give their paths in `EARSHOT_PROGRAM` and `MOUTHPIECE_PROGRAM`. The app signs them.
+The app can install the speech servers only if it carries their programs. A disk image gets the releases that `build/darwin/servers.txt` pins. To try others, make them in clean copies of Earshot and Mouthpiece with `scripts/build-release.sh <folder>`, and give both paths in `EARSHOT_PROGRAM` and `MOUTHPIECE_PROGRAM`. The app's signature covers them.
 
 `scripts/vm` has a version of the app that goes through the first start by itself, for a clean virtual machine: `overlay.mjs` writes a build overlay, and the app then writes what it sees to `/tmp/first-launch.txt`.
 
