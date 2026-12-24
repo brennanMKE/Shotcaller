@@ -103,7 +103,7 @@ Each issue is `NNNN.md` (4-digit zero-padded) with this structure:
 | **Status** | open |
 | **Module** | <module name(s)> |
 | **Platform** | macOS · Windows · Linux · All |
-| **Milestone** | M0 … M6 |
+| **Milestone** | M0 … M7 |
 | **First seen** | YYYY-MM-DD |
 
 ## Description
@@ -325,8 +325,9 @@ Each issue has a `**Milestone**` row with one of these ids.
 | M4 | Other computers | Agents on several computers work over an encrypted, paired connection that survives sleep |
 | M5 | Daily use | No hand-edited files, conversations are kept, and risky actions need a click |
 | M6 | Release | Signed or packaged builds install on clean computers |
+| M7 | Minimal UI | The main window shows one state and one main control, servers are found and checked in one list, and technical detail is in a developer window |
 
-Work in milestone order, with these exceptions: M2 can run alongside M1, and M3 waits for Earshot. Within a milestone take the lowest-numbered `open` issue. A `Blocked by` line in `## Relation` overrides the order; a blocker counts as done once it is `resolved` or `closed`.
+Work in milestone order, with these exceptions: M2 can run alongside M1, M3 waits for Earshot, and M7 goes before what is left of M6. Within a milestone take the lowest-numbered `open` issue. A `Blocked by` line in `## Relation` overrides the order; a blocker counts as done once it is `resolved` or `closed`.
 
 To list one milestone's issues:
 
