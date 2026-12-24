@@ -31,7 +31,7 @@ type agents struct {
 
 // startAgents listens on this computer only, and starts the runner bin. dir
 // holds the settings. onChange is called when Status has something new.
-func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id, step string)) (*agents, error) {
+func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onStep func(id, text string)) (*agents, error) {
 	key := rand.Text() // for this launch
 	a := &agents{conversation: rand.Text(), settings: filepath.Join(dir, "runner.json"), stopped: make(chan struct{})}
 	changed := func() {
@@ -41,7 +41,7 @@ func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id
 		onChange()
 	}
 	var err error
-	if a.hub, err = hub.New(hub.Options{Key: key, OnChange: changed, OnStep: onStep}); err != nil {
+	if a.hub, err = hub.New(hub.Options{Key: key, OnChange: changed, OnAccept: onAccept, OnStep: onStep}); err != nil {
 		return nil, err
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

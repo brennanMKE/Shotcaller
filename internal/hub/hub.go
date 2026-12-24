@@ -21,8 +21,9 @@ import (
 
 // Options configure a Hub. Zero durations and counts get defaults.
 type Options struct {
-	Key       string // what runners must present; required
-	OnChange  func() // a runner came or went
+	Key       string                       // what runners must present; required
+	OnChange  func()                       // a runner came or went
+	OnAccept  func(runID, delivery string) // protocol.Started, Queued or Steered
 	OnStep    func(runID, step string)
 	Timing    protocol.Timing
 	HelloWait time.Duration // for a runner's first message
@@ -87,6 +88,9 @@ func New(opt Options) (*Hub, error) {
 	}
 	if opt.OnChange == nil {
 		opt.OnChange = func() {}
+	}
+	if opt.OnAccept == nil {
+		opt.OnAccept = func(string, string) {}
 	}
 	if opt.OnStep == nil {
 		opt.OnStep = func(string, string) {}
@@ -330,11 +334,12 @@ func (h *Hub) handle(link *protocol.Link, name string, m protocol.Message) {
 	if r != nil && r.runner != name {
 		r = nil // another runner's run
 	}
-	step := ""
+	step, delivery := "", ""
 	switch m.Type {
 	case protocol.Accepted:
 		if r != nil {
 			r.accepted = true
+			delivery = m.Delivery
 		}
 	case protocol.Step:
 		if r != nil {
@@ -350,5 +355,8 @@ func (h *Hub) handle(link *protocol.Link, name string, m protocol.Message) {
 	h.mu.Unlock()
 	if step != "" {
 		h.opt.OnStep(m.RunID, step)
+	}
+	if delivery != "" {
+		h.opt.OnAccept(m.RunID, delivery)
 	}
 }

@@ -72,6 +72,7 @@ func run() error {
 		events := application.Get().Event
 		return startAgents(bin, dir, hide,
 			func() { events.Emit("agents") },
+			func(id, delivery string) { events.Emit("accept", map[string]string{"id": id, "delivery": delivery}) },
 			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) })
 	}
 	if *reportPath != "" {

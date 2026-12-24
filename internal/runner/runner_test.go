@@ -152,14 +152,39 @@ func TestInterruptAndQueue(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	second := g.ask("2", "What word was it?")
 	time.Sleep(300 * time.Millisecond)
-	g.hub.Interrupt("1")
-	for _, c := range []chan reply{first, second} { // the waiting one stops too
-		if r := <-c; !errors.Is(r.err, hub.ErrInterrupted) {
-			t.Errorf("got %+v", r)
-		}
+	third := g.ask("3", "Remember the word heron.")
+	time.Sleep(300 * time.Millisecond)
+	g.hub.Interrupt("3") // takes it back, and nothing else
+	if r := <-third; !errors.Is(r.err, hub.ErrInterrupted) {
+		t.Errorf("the one taken back: got %+v", r)
 	}
-	if r := <-g.ask("3", "What word was it?"); r.err != nil || !strings.Contains(r.Full, "pelican") {
-		t.Errorf("after an interrupt: got %+v", r)
+	select {
+	case r := <-first:
+		t.Fatalf("the running one ended: %+v", r)
+	default:
+	}
+	g.hub.Interrupt("1")
+	if r := <-first; !errors.Is(r.err, hub.ErrInterrupted) {
+		t.Errorf("the running one: got %+v", r)
+	}
+	if r := <-second; r.err != nil || !strings.Contains(r.Full, "pelican") {
+		t.Errorf("the waiting one: got %+v", r)
+	}
+	// Stopping everything at once leaves nothing running.
+	all := []chan reply{g.ask("4", "Count slowly from 1 to 500."), g.ask("5", "Count slowly from 1 to 500."), g.ask("6", "Count slowly from 1 to 500.")}
+	time.Sleep(300 * time.Millisecond)
+	for _, id := range []string{"6", "5", "4"} {
+		g.hub.Interrupt(id)
+	}
+	for i, c := range all {
+		select {
+		case r := <-c:
+			if !errors.Is(r.err, hub.ErrInterrupted) {
+				t.Errorf("%d: got %+v", i+4, r)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%d is still running", i+4)
+		}
 	}
 }
 
