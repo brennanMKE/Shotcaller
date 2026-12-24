@@ -24,6 +24,7 @@ const fakes = globalThis.fakes = {
     LocalAgents: () => structuredClone(fakes.local),
     SaveAgent: (name, agent) => { fakes.local.agents = [...fakes.local.agents.filter((a) => a.name !== name), agent]; return structuredClone(fakes.local); },
     RemoveAgent: (name) => { fakes.local.agents = fakes.local.agents.filter((a) => a.name !== name); return structuredClone(fakes.local); },
+    Version: () => "1.2.3",
     Shortcut: () => "Control+Space",
     SetShortcut: () => { throw new Error("another app has that shortcut"); },
     SetNotifications: () => {}, Notify: (...a) => { fakes.calls.push(["Notify", ...a]); },

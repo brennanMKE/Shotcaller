@@ -208,6 +208,7 @@ export function setUpSettings({call, onChange, onAgents, onHistoryDeleted, busy}
   return {
     async load() {
       use(await call("Settings"));
+      $("version").textContent = `Shotcaller ${await call("Version")}`;
       $("shortcut-name").textContent = await call("Shortcut");
       useAgents(await call("LocalAgents"));
       for (const [id, method] of [["notify", "SetNotifications"], ["shortcut", "SetShortcut"]]) {
