@@ -8,31 +8,41 @@
 <script type="module" src="/main.js"></script>
 </head>
 <body>
-<main>
+<header>
   <h1>Shotcaller</h1>
+  <nav aria-label="Views">
+    <button type="button" data-view="talk" aria-current="page">Talk</button>
+    <button type="button" data-view="history">History</button>
+    <button type="button" data-view="settings">Settings</button>
+  </nav>
+</header>
+<main>
+<section id="talk" aria-label="Talk">
+  <section id="guide" class="card" aria-label="Set up Shotcaller" hidden>
+    <h2>Set up Shotcaller</h2>
+    <ol id="steps">
+      <li id="step-servers"><span></span> <button type="button" data-open="servers">Speech servers</button></li>
+      <li id="step-microphone"><span></span> <button id="allow" type="button">Allow the microphone</button></li>
+      <li id="step-agent"><span></span> <button type="button" data-open="agents-section">Add an agent</button></li>
+      <li id="step-hello"><span></span> <button id="hello" type="button">Ask the agent to say hello</button></li>
+    </ol>
+    <button id="setup-done" type="button">Close this guide</button>
+  </section>
   <div class="row">
-    <button id="listen" type="button" aria-pressed="false">Start listening</button>
+    <button id="listen" class="main" type="button" aria-pressed="false">Start listening</button>
     <button id="quiet" type="button" disabled>Stop speaking</button>
     <button id="again" type="button" hidden>Say it again</button>
     <button id="stop" type="button" disabled>Stop agent</button>
+  </div>
+  <div class="row">
     <label>Agent <select id="agent" disabled></select></label>
-    <label>Microphone
-      <select id="mode">
-        <option value="speakers">Always on, with speakers</option>
-        <option value="headset">Always on, with a headset</option>
-        <option value="hold">Only while I hold a button</option>
-      </select>
-    </label>
-    <label>I speak
-      <select id="language">
-        <option value="">Any language</option>
-        <option value="en">English</option>
-        <option value="ko">Korean</option>
-      </select>
-    </label>
+    <button id="new" type="button">New conversation</button>
   </div>
   <p id="agents" role="status"></p>
-  <p id="status" role="status"></p>
+  <div class="row">
+    <p id="status" role="status"></p>
+    <button id="fix" type="button" data-open="servers" hidden>Open settings</button>
+  </div>
   <div id="choice" class="row" role="group" aria-label="Which agent?" hidden>
     <span>Which one do you mean?</span>
     <span id="choices" class="row"></span>
@@ -42,13 +52,115 @@
     <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
     <button id="send">Send</button>
   </form>
-  <p class="hint">With a headset you can talk over an answer to stop it. With speakers the app doesn't listen while it speaks. When you hold the button, the space bar works too.</p>
+</section>
+
+<section id="history" aria-label="History" hidden>
+  <div class="row">
+    <input id="search" type="search" aria-label="Search conversations" placeholder="Search">
+  </div>
+  <p id="history-status" role="status"></p>
+  <ul id="conversations" class="plain"></ul>
+  <button id="more" type="button" hidden>Show more</button>
+</section>
+
+<section id="settings" aria-label="Settings" hidden>
+  <p id="settings-status" role="status"></p>
+
+  <h2>Voice</h2>
+  <div class="fields">
+    <label for="mode">Listen</label>
+    <select id="mode">
+      <option value="speakers">Always on, with speakers</option>
+      <option value="headset">Always on, with a headset</option>
+      <option value="hold">Only while I hold a button</option>
+    </select>
+    <label for="microphone">Microphone</label>
+    <select id="microphone"><option value="">The system's choice</option></select>
+    <label for="language">I speak</label>
+    <select id="language">
+      <option value="">Any language</option>
+      <option value="en">English</option>
+      <option value="ko">Korean</option>
+    </select>
+    <label for="voice">Answers in</label>
+    <select id="voice">
+      <option value="female">A female voice</option>
+      <option value="male">A male voice</option>
+    </select>
+    <label for="pause">Send after a pause of</label>
+    <select id="pause">
+      <option value="800">0.8 seconds</option>
+      <option value="1200">1.2 seconds</option>
+      <option value="2000">2 seconds</option>
+      <option value="3000">3 seconds</option>
+    </select>
+  </div>
+  <p class="hint">With a headset you can talk over an answer to stop it. With speakers, the app doesn't listen while it speaks. When you hold the button, the space bar works too.</p>
   <label><input id="progress" type="checkbox"> Say how long work is going</label>
+  <label><input id="notify" type="checkbox"> Notify me when long work ends</label>
+  <label><input id="shortcut" type="checkbox"> Talk from any app with <kbd id="shortcut-name"></kbd></label>
+  <p class="hint">Press it once to turn the microphone on, and again to turn it off. If you hold a button to talk, the second press sends what you said.</p>
+
+  <h2 id="servers" tabindex="-1">Speech servers</h2>
+  <p class="hint" id="token-hint"></p>
+  <form id="earshot" class="card server"></form>
+  <form id="mouthpiece" class="card server"></form>
+
+  <h2 id="agents-section" tabindex="-1">Agents on this computer</h2>
+  <p id="agents-status" role="status"></p>
+  <ul id="local-agents" class="plain"></ul>
+  <button id="add-agent" type="button">Add an agent</button>
+  <form id="agent-form" class="card" hidden>
+    <div class="fields">
+      <label for="agent-name">Name</label>
+      <input id="agent-name" required autocomplete="off" placeholder="Elliot">
+      <label for="agent-cli">Agent CLI</label>
+      <select id="agent-cli">
+        <option value="claude">Claude Code</option>
+        <option value="codex">Codex</option>
+        <option value="opencode">OpenCode</option>
+      </select>
+      <label for="agent-workspace">Folder it works in</label>
+      <span class="row"><input id="agent-workspace" required autocomplete="off"> <button id="choose-folder" type="button">Choose…</button></span>
+      <label for="agent-access">It can</label>
+      <select id="agent-access">
+        <option value="workspace">Change files and run commands in the folder</option>
+        <option value="chat">Use file tools only</option>
+      </select>
+      <label for="agent-model">Model</label>
+      <input id="agent-model" autocomplete="off" placeholder="The CLI's own choice">
+      <label for="agent-effort">Effort</label>
+      <input id="agent-effort" autocomplete="off" placeholder="The CLI's own choice">
+      <label for="agent-instructions">Instructions</label>
+      <textarea id="agent-instructions" rows="3"></textarea>
+    </div>
+    <p id="agent-status" role="status"></p>
+    <div class="row"><button>Save</button> <button id="agent-cancel" type="button">Cancel</button></div>
+  </form>
+
+  <h2>History</h2>
+  <label><input id="history-on" type="checkbox"> Keep conversations on this computer</label>
+  <label>Remove them after
+    <select id="history-days">
+      <option value="0">Never</option>
+      <option value="7">7 days</option>
+      <option value="30">30 days</option>
+      <option value="365">1 year</option>
+    </select>
+  </label>
+  <button id="delete-history" type="button">Delete all conversations</button>
+  <p class="hint">Claude Code, Codex and OpenCode keep their own records, which this does not delete. Sound is never stored.</p>
+
   <h2>Check this computer</h2>
-  <p>Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>
+  <p class="hint">Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>
   <button id="check" type="button">Run check</button>
   <p id="checking" role="status"></p>
   <ul id="results"></ul>
+</section>
 </main>
+<dialog id="confirm"><form method="dialog">
+  <p id="confirm-text"></p>
+  <div class="row"><button value="yes" id="confirm-yes"></button> <button value="no" autofocus>Cancel</button></div>
+</form></dialog>
 </body>
 </html>

@@ -18,12 +18,14 @@ import (
 // agents is the app's side of running agents: the hub, and the runner that
 // comes with the app.
 type agents struct {
-	hub          *hub.Hub
-	conversation string
-	settings     string // the local runner's settings file
-	server       *http.Server
-	stop         context.CancelFunc
-	stopped      chan struct{}
+	hub      *hub.Hub
+	settings string // the local runner's settings file
+	server   *http.Server
+	runner   *local.Runner
+
+	running sync.Mutex // held while the runner starts or stops
+	closed  bool
+	stop    func() // stops the runner and waits
 
 	mu      sync.Mutex
 	problem string
@@ -33,7 +35,7 @@ type agents struct {
 // holds the settings. onChange is called when Status has something new.
 func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onStep func(id, text string)) (*agents, error) {
 	key := rand.Text() // for this launch
-	a := &agents{conversation: rand.Text(), settings: filepath.Join(dir, "runner.json"), stopped: make(chan struct{})}
+	a := &agents{settings: filepath.Join(dir, "runner.json")}
 	changed := func() {
 		if a.online() {
 			a.setProblem("")
@@ -53,14 +55,32 @@ func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onSt
 	a.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = a.server.Serve(listener) }()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	a.stop = cancel
-	r := &local.Runner{Bin: bin,
+	a.runner = &local.Runner{Bin: bin,
 		Launch: runner.Launch{URL: "ws://" + listener.Addr().String() + protocol.Path, Key: key,
 			Config: a.settings, State: filepath.Join(dir, "runner"), Hide: hide},
 		OnProblem: func(p string) { a.setProblem(p); onChange() }}
-	go func() { defer close(a.stopped); r.Run(ctx) }()
+	a.run()
 	return a, nil
+}
+
+func (a *agents) run() {
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	a.stop = func() { cancel(); <-stopped }
+	go func() { defer close(stopped); a.runner.Run(ctx) }()
+}
+
+// restart makes the runner read its settings again. Its requests fail.
+func (a *agents) restart(hide []string) {
+	a.running.Lock()
+	defer a.running.Unlock()
+	if a.closed || a.runner == nil {
+		return
+	}
+	a.stop()
+	a.setProblem("")
+	a.runner.Launch.Hide = hide
+	a.run()
 }
 
 func (a *agents) online() bool {
@@ -92,8 +112,10 @@ func (a *agents) status() Status {
 }
 
 func (a *agents) close() {
+	a.running.Lock()
+	defer a.running.Unlock()
+	a.closed = true
 	a.stop()
-	<-a.stopped
 	a.hub.Close()
 	_ = a.server.Close()
 }

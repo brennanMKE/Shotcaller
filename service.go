@@ -19,6 +19,8 @@ type Service struct {
 	earshot    *speech.Client
 	mouthpiece *speech.Client
 	desktop    *desktop // nil for a check
+	history    history
+	settings   *settings
 	reportPath string
 	problem    string // why the settings could not be used
 }
@@ -59,7 +61,13 @@ func (s *Service) Ask(ctx context.Context, id, runner, agent, text string) (hub.
 	if s.agents == nil {
 		return hub.Answer{}, hub.ErrOffline
 	}
-	return s.agents.hub.Ask(ctx, id, runner, agent, s.agents.conversation, text)
+	conversation, err := s.history.begin(runner, agent, id, text)
+	if err != nil {
+		return hub.Answer{}, err
+	}
+	answer, err := s.agents.hub.Ask(ctx, id, runner, agent, conversation, text)
+	s.history.end(id, answer, err)
+	return answer, err
 }
 
 // Interrupt stops a request and keeps the conversation.
@@ -72,6 +80,13 @@ func (s *Service) Interrupt(id string) {
 // ServiceStartup is called by Wails once events can be sent, before the page
 // opens.
 func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) error {
+	if s.history.path != "" {
+		// Not earlier: a second copy of the app ends before this, and must not
+		// touch the requests that the first one is running.
+		if err := s.history.use(s.settings.config.History); err != nil {
+			s.problem = strings.TrimSpace(s.problem + "\n" + err.Error())
+		}
+	}
 	if s.start == nil {
 		return nil
 	}
@@ -84,6 +99,7 @@ func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) er
 
 // ServiceShutdown is called by Wails when the app quits.
 func (s *Service) ServiceShutdown() error {
+	s.history.close()
 	if s.agents != nil {
 		s.agents.close()
 	}

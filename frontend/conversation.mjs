@@ -12,11 +12,12 @@ export const sameAgent = (a, b) => a?.runner === b?.runner && a?.agent === b?.ag
 
 export class Conversation {
   // ask(run) gives a promise of {spoken, full}; interrupt(id) stops a run.
+  // onEnd(run, milliseconds) follows every run that was not stopped.
   // agents() lists {runner, agent, online}, and selected() is one of them.
-  constructor({speaker, ask, interrupt, agents = () => [], selected = () => null, select = () => {}, chime = () => {}, onChange = () => {},
+  constructor({speaker, ask, interrupt, agents = () => [], selected = () => null, select = () => {}, chime = () => {}, onChange = () => {}, onEnd = () => {},
     options = {progress: true}, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id),
     now = () => performance.now(), newID = () => crypto.randomUUID()}) {
-    Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, options, setTimer, clearTimer, now, newID});
+    Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, onEnd, options, setTimer, clearTimer, now, newID});
     this.microphone = "off"; // off, waiting, on
     this.hearing = false;
     this.finishing = 0; // turns that are being transcribed
@@ -151,6 +152,7 @@ export class Conversation {
       const answer = await this.ask(run);
       if (run.state !== "working") return this.#end(run, "stopped"); // too late to matter
       this.#end(run, "done");
+      this.onEnd(run, this.now() - start);
       run.times.answer = this.now() - start;
       if (run.delivery === "steered" && !answer.full) return; // the run it joined has the answer
       run.answer = answer.full;
@@ -167,10 +169,20 @@ export class Conversation {
         const code = error?.cause?.code;
         this.#end(run, code === "interrupted" ? "stopped" : "failed");
         run.error = error?.message || String(error);
+        if (run.state === "failed") this.onEnd(run, this.now() - start);
         const why = run.state === "stopped" ? "stopped" : code === "offline" ? "offline" : "failed";
         this.speaker.say({text: phrase(run.language, why), kind: "notice", fixed: true});
       }
     }
+    this.onChange();
+  }
+
+  // Shows a stored conversation, or none, in place of the agent's ended runs.
+  show(to, turns = []) {
+    const past = turns.map((t) => ({id: t.id, text: t.request, to, step: "", delivery: "", times: {}, language: language(t.request),
+      state: {completed: "done", failed: "failed"}[t.status] ?? "stopped", error: t.error, answer: t.status === "completed" ? t.full : undefined, spoken: t.spoken}));
+    const active = this.active;
+    this.runs = [...this.runs.filter((r) => !sameAgent(r.to, to)), ...past.filter((p) => !active.some((a) => a.id === p.id)), ...active.filter((r) => sameAgent(r.to, to))];
     this.onChange();
   }
 

@@ -5,7 +5,7 @@
 - **Wails v3.2.0, not v2.** v3 lets a window allow the microphone on macOS, Windows and Linux. The source of v2.16.0 has no handling for that permission. v3 also has the tray icon the plan needs later.
 - **Plain JavaScript, no bundler.** The frontend is embedded as it is, so building needs only Go.
 - **Agents run in a separate runner.** The app starts the bundled `shotcaller-runner` and talks to it as it will to runners on other computers ([protocol](protocol.md)). The key is new for each launch and travels over standard input, so it is in no argument list or environment. When the app goes away, so does the runner.
-- **Agents are defined only in `runner.json`.** The app sees names, CLIs and models. An `agent` in an older `config.json` is copied there once.
+- **Agents are defined only in `runner.json`.** A runner tells the app names, CLIs and models, and takes no changes. For the runner that comes with the app, the settings page edits the file itself, with the runner's own checks, and starts the runner again. An `agent` in an older `config.json` is copied there once.
 - **A request is never run twice.** If the runner restarts during a request, the request fails and the person asks again.
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
@@ -15,6 +15,12 @@
 - **Three ways to use the microphone.** With speakers it is ignored while the app speaks, until echo cancellation is measured (#0001). With a headset, talking stops the answer; a noise, or the app's own words, lets it go on from the sentence that was cut. Or it is open only while a button is held.
 - **The runner holds follow-ups** for CLIs that can't take one during a turn (Claude Code and OpenCode), because their own queues can't give one back. Codex adds it to the running turn.
 - **A name at the start of a request chooses the agent** for that request only. It may be misheard by a few letters, if a comma or a name ending shows that it is a name. If two agents fit, the person chooses on screen.
+- **Tokens go in the system's keychain or a token file,** and the page only learns which. The settings file keeps what this version does not know, is replaced in one step, and is never written over when it is not valid JSON.
+- **On macOS the keychain is used through the Security framework** (`keybase/go-keychain`), not through the `security` command as `zalando/go-keyring` does. An item saved by that command can be read by anyone who runs it, and agents can. With an ad hoc signature, macOS asks again after each rebuild. Windows and Linux use `go-keyring`.
+- **On Linux a token file is safer than the keychain.** The Secret Service gives an unlocked secret to any program of the user, and Karyatid's sandbox does not close its socket. Agents can't read a token file that the settings name.
+- **Conversations are kept in SQLite,** in `history.db` beside the settings, with `modernc.org/sqlite`, which needs no cgo. Requests and answers are stored as text, never audio. Deleted text is overwritten in the file (`secure_delete`), and there is no write-ahead log, which could keep a copy. The agent CLIs keep their own records of sessions, and Shotcaller does not delete those.
+- **Search looks through the text itself.** SQLite's full-text search finds whole words, or needs three characters, and neither suits Korean.
+- **A conversation belongs to one agent on one runner.** The runner saves the CLI's session under the conversation's id, so using the stored id again after a restart continues the session. A request that was running when the app ended is shown as interrupted.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
 
 ## Tested on macOS 27 (M4 Pro)

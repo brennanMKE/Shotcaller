@@ -16,10 +16,11 @@ export async function audioContext() {
 }
 
 // Starts capture and calls onBlock with mono samples until stop() is called.
-export async function openMicrophone(onBlock, {echoCancellation = true} = {}) {
+export async function openMicrophone(onBlock, {echoCancellation = true, device = ""} = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This web view has no microphone support");
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1},
+    audio: {echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1,
+      ...(device && {deviceId: device})}, // another one if it is not connected
   });
   const release = () => stream.getTracks().forEach((t) => t.stop());
   try {
@@ -70,4 +71,10 @@ export async function chime() {
     tone.start(at);
     tone.stop(at + 0.17);
   }
+}
+
+// Lists microphones. Their names are empty until the microphone is allowed.
+export async function microphones() {
+  const all = await navigator.mediaDevices?.enumerateDevices() ?? [];
+  return all.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default").map((d) => ({id: d.deviceId, name: d.label}));
 }

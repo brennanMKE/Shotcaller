@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/brennanMKE/Shotcaller/internal/config"
+	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
 
@@ -27,16 +28,9 @@ func TestLiveLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings, err := config.Load(path)
+	settings, err := openSettings(path, keychain.System())
 	if err != nil {
 		t.Fatal(err)
-	}
-	token := func(s config.Server) string {
-		token, err := s.Token()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return token
 	}
 	home, _ := os.UserHomeDir()
 	dir, err := os.MkdirTemp(home, "shotcaller-test-")
@@ -49,8 +43,8 @@ func TestLiveLoop(t *testing.T) {
 	}
 	s := &Service{
 		agents:     testAgents(t, `{"agents":[{"name":"Elliot","model":"haiku","workspace":"`+dir+`"}]}`),
-		earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, token(settings.Earshot)),
-		mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, token(settings.Mouthpiece)),
+		earshot:    speech.NewClient("Earshot", settings.target("earshot", settings.config.Earshot, "")),
+		mouthpiece: speech.NewClient("Mouthpiece", settings.target("mouthpiece", settings.config.Mouthpiece, "")),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()

@@ -3,7 +3,6 @@ package main
 
 import (
 	"embed"
-	"errors"
 	"flag"
 	"io/fs"
 	"log"
@@ -13,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/brennanMKE/Shotcaller/internal/config"
+	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/local"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
@@ -41,36 +41,26 @@ func run() error {
 
 	// An app opened from the Finder has nowhere to print, so the page shows
 	// what is wrong with the settings.
-	settings, settingsErr := config.Load(*configPath)
-	earshotToken, earshotErr := settings.Earshot.Token()
-	mouthpieceToken, mouthpieceErr := settings.Mouthpiece.Token()
+	settings, err := openSettings(*configPath, keychain.System())
+	if err != nil {
+		return err
+	}
 	assets, err := fs.Sub(frontend, "frontend")
 	if err != nil {
 		return err
 	}
 
-	// Agents must not read the settings or the tokens.
-	dir, err := filepath.Abs(filepath.Dir(*configPath))
-	if err != nil {
-		return err
-	}
-	hide := []string{dir}
-	for _, file := range []string{settings.Earshot.TokenFile, settings.Mouthpiece.TokenFile} {
-		if file != "" {
-			hide = append(hide, file)
-		}
-	}
-
+	dir, now := settings.dir(), settings.config
 	start := func() (*agents, error) {
 		bin, err := local.Find()
 		if err != nil {
 			return nil, err
 		}
-		if err := local.MoveAgent(settings.Agent, filepath.Join(dir, "runner.json")); err != nil {
+		if err := local.MoveAgent(now.Agent, settings.runnerFile()); err != nil {
 			return nil, err
 		}
 		events := application.Get().Event
-		return startAgents(bin, dir, hide,
+		return startAgents(bin, dir, hide(dir, now),
 			func() { events.Emit("agents") },
 			func(id, delivery string) { events.Emit("accept", map[string]string{"id": id, "delivery": delivery}) },
 			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) })
@@ -78,17 +68,21 @@ func run() error {
 	if *reportPath != "" {
 		start = nil // the audio check needs no agents
 	}
-	problem := ""
-	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr); err != nil {
-		problem = err.Error()
-	}
-
 	service := &Service{
 		start:      start,
-		earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
-		mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
+		earshot:    speech.NewClient("Earshot", settings.target("earshot", now.Earshot, "")),
+		mouthpiece: speech.NewClient("Mouthpiece", settings.target("mouthpiece", now.Mouthpiece, now.Voice)),
+		settings:   settings,
 		reportPath: *reportPath,
-		problem:    problem,
+	}
+	if *reportPath == "" {
+		service.history.path = filepath.Join(dir, "history.db")
+		service.history.onProblem = func(problem string) {
+			application.Get().Event.Emit("history", map[string]string{"problem": problem})
+		}
+	}
+	if err := settings.check(); err != nil {
+		service.problem = err.Error()
 	}
 	var single *application.SingleInstanceOptions
 	if *reportPath == "" {

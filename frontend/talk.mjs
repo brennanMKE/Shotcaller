@@ -7,9 +7,10 @@ const shortest = 0.3; // seconds; less is an accidental press
 export class Listener {
   // open(onBlock) opens the microphone. onTurn(blocks, sampleRate) takes a
   // turn, and onHearing(on) says whether someone is speaking. deaf() says
-  // whether the app is speaking and must not hear itself.
-  constructor({open, onTurn, onHearing, deaf}) {
-    Object.assign(this, {open, onTurn, onHearing, deaf});
+  // whether the app is speaking and must not hear itself. silence() is how
+  // many quiet seconds end a turn.
+  constructor({open, onTurn, onHearing, deaf, silence = () => 1.2}) {
+    Object.assign(this, {open, onTurn, onHearing, deaf, silence});
     this.microphone = null;
     this.wanted = null; // the start() that counts
   }
@@ -18,7 +19,7 @@ export class Listener {
   start() {
     let detector = null, wait = 0;
     return this.#open((block, sampleRate) => {
-      detector ??= new TurnDetector(sampleRate);
+      detector ??= new TurnDetector(sampleRate, {silence: this.silence()});
       if (this.deaf()) wait = tail;
       if (wait > 0) {
         wait -= block.length / sampleRate;

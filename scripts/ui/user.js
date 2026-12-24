@@ -22,19 +22,93 @@
     for (let i = 0; i < seconds * 50; i++) fakes.onBlock?.(new Float32Array(320).map((_, j) => j % 2 ? level : -level));
     await settle();
   };
-  const last = (part) => document.querySelector(`#log li:last-child .${part}`).textContent;
+  const last = (part) => document.querySelector(`#log > li:last-child .${part}`).textContent;
+
+  const choose = async (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event("change")); await settle(); };
+  const tick = async (id) => { $(id).click(); await settle(); };
+  const accept = async () => { $("confirm-yes").click(); await settle(); };
+  const calls = (name) => fakes.calls.filter((c) => c[0] === name).at(-1)?.slice(1);
 
   const tests = {
+    "the first start": async () => {
+      equal([visible("guide"), document.querySelectorAll("#log > li").length, last("agent")], [true, 2, "Stopped."], "the last conversation");
+      equal(document.querySelector("#log strong").textContent, "old", "formatted");
+      const steps = () => [...document.querySelectorAll("#steps li")].map((li) => li.hasAttribute("data-done"));
+      equal(steps(), [false, false, true, true], "guide");
+      await click("allow");
+      equal([steps()[1], text("listen"), fakes.onBlock], [true, "Start listening", null], "microphone allowed");
+      await click("setup-done");
+      equal([visible("guide"), fakes.settings.setup_done], [false, true], "closed");
+      await click("new");
+      equal([document.querySelectorAll("#log > li").length, calls("New")], [0, ["This computer", "Elliot"]], "new conversation");
+    },
+    "settings": async () => {
+      document.querySelector("[data-view=settings]").click(); await settle();
+      equal([visible("talk"), visible("settings"), $("mode").value, text("shortcut-name")], [false, true, "speakers", "Control+Space"], "view");
+      await choose("voice", "male"); await choose("pause", "2000");
+      equal([fakes.settings.voice, fakes.settings.pause_ms], ["male", 2000], "saved");
+      await choose("pause", "1200");
+      await tick("progress");
+      equal([fakes.settings.progress, talk.options.progress], [false, false], "progress");
+      await tick("progress");
+      await tick("shortcut");
+      equal([$("shortcut").checked, fakes.settings.shortcut, text("settings-status")], [false, false, "another app has that shortcut"], "a refused shortcut");
+      await tick("notify");
+      equal(fakes.settings.notify, true, "notify");
+      fakes.broken.SaveSettings = "the disk is full";
+      await choose("voice", "female");
+      equal([$("voice").value, text("settings-status")], ["male", "the disk is full"], "not saved");
+      fakes.broken = {};
+
+      $("earshot-urls").value = " http://a.test:1 \n http://b.test:2"; $("earshot-token").value = "secret";
+      $("earshot").requestSubmit(); await settle();
+      equal([fakes.settings.earshot.urls, $("earshot-token").value, text("earshot-status")], [["http://a.test:1", "http://b.test:2"], "", "It works."], "server");
+      equal(calls("SaveSettings"), [{earshot: {urls: ["http://a.test:1", "http://b.test:2"], token: "secret"}}], "token sent once");
+      equal([text("mouthpiece-saved"), text("mouthpiece-status")], ["No token is saved.", "mouthpiece has no address"], "the other server");
+    },
+    "agents on this computer": async () => {
+      await click("add-agent");
+      $("agent-name").value = "Bo"; $("agent-workspace").value = "/x"; $("agent-cli").value = "codex";
+      $("agent-form").requestSubmit(); await settle();
+      equal([visible("agent-form"), fakes.local.agents.at(-1).name, fakes.local.agents.at(-1).cli], [false, "Bo", "codex"], "added");
+      const remove = [...document.querySelectorAll("#local-agents button")].at(-1);
+      remove.click(); await settle();
+      $("confirm").close("no"); await settle();
+      equal(fakes.local.agents.length, 2, "kept");
+      remove.click(); await settle(); await accept();
+      equal([fakes.local.agents.length, $("local-agents").children.length], [1, 1], "removed");
+    },
+    "history": async () => {
+      document.querySelector("[data-view=history]").click(); await settle();
+      equal($("conversations").children.length, 1, "listed");
+      $("search").value = "nowhere"; $("search").dispatchEvent(new Event("input")); await settle();
+      equal([$("conversations").children.length, text("history-status")], [0, "Nothing found."], "searched");
+      $("search").value = ""; $("search").dispatchEvent(new Event("input")); await settle();
+      document.querySelector("#conversations button").click(); await settle();
+      equal([visible("talk"), last("you"), calls("Continue")], [true, "And another", ["c1"]], "opened");
+      document.querySelector("[data-view=history]").click(); await settle();
+      [...document.querySelectorAll("#conversations button")].at(-1).click(); await settle(); await accept();
+      equal([$("conversations").children.length, fakes.conversations.length], [0, 0], "deleted");
+      document.querySelector("[data-view=talk]").click(); await settle();
+      equal(document.querySelectorAll("#log > li").length, 0, "gone from the screen");
+    },
+    "the tray": async () => {
+      equal(fakes.state, {phase: "idle", micOn: false, speaking: false, working: false}, "idle");
+      actions.microphone(); await settle();
+      equal(fakes.state.micOn, true, "on");
+      actions.microphone(); await settle();
+      equal(fakes.state.micOn, false, "off");
+    },
     "typed request, answer and replay": async () => {
       await send("How many tests are there?");
       equal([text("status"), fakes.chimes, $("quiet").disabled, $("stop").disabled], ["Working…", 1, true, false], "working");
       talk.step(fakes.runs["How many tests are there?"].id, "Reading main.go");
       equal(text("status"), "Reading main.go", "step");
       await answer("How many tests are there?", "There are forty tests in this project.", "**40** tests");
-      equal([last("you"), last("agent"), fakes.spoken.at(-1)], ["How many tests are there?", "**40** tests", "There are forty tests in this project."], "answer");
+      equal([last("you"), last("agent"), fakes.spoken.at(-1)], ["How many tests are there?", "40 tests", "There are forty tests in this project."], "answer");
       equal([$("quiet").disabled, $("stop").disabled], [false, true], "speaking");
       await click("quiet");
-      equal([text("status"), last("agent"), visible("again")], ["", "**40** tests", true], "silenced");
+      equal([text("status"), last("agent"), visible("again")], ["", "40 tests", true], "silenced");
       await click("again");
       equal(Boolean(fakes.sound), true, "speaking again");
       await finish();
@@ -72,7 +146,7 @@
     "a second request, and removing it": async () => {
       await send("Run the tests"); await send("Then deploy");
       talk.accept(fakes.runs["Then deploy"].id, "queued"); await settle();
-      const row = document.querySelector("#log li:last-child");
+      const row = document.querySelector("#log > li:last-child");
       equal([last("agent"), row.querySelector(".stop").textContent], ["Waiting for the request before it.", "Remove"], "waiting");
       row.querySelector(".stop").click(); await settle();
       equal([last("agent"), $("stop").disabled], ["Stopped.", false], "removed");
@@ -97,7 +171,7 @@
       await showAgents();
     },
     "talking over an answer with a headset": async () => {
-      $("mode").value = "headset"; $("mode").dispatchEvent(new Event("change"));
+      await choose("mode", "headset");
       await click("listen");
       await send("Tell me a story"); await answer("Tell me a story", "Once upon a time there was a runner.");
       equal(Boolean(fakes.sound), true, "speaking");
@@ -109,7 +183,7 @@
       await click("stop"); await click("listen");
     },
     "holding a button to talk": async () => {
-      $("mode").value = "hold"; $("mode").dispatchEvent(new Event("change"));
+      await choose("mode", "hold");
       const key = async (type) => { document.body.dispatchEvent(new KeyboardEvent(type, {code: "Space", bubbles: true, cancelable: true})); await settle(); };
       equal(text("listen"), "Hold to talk", "ready");
       await key("keydown");
@@ -125,7 +199,11 @@
       equal(text("listen"), "Talk now", "pressed");
       $("listen").dispatchEvent(new PointerEvent("pointerup", {bubbles: true})); await settle();
       equal(fakes.onBlock, null, "let go");
-      $("mode").value = "speakers"; $("mode").dispatchEvent(new Event("change"));
+      actions.talk(); await settle(); dispatchEvent(new Event("blur"));
+      fakes.heard.push("From another app."); await say(1, 0.2); actions.talk(); await settle();
+      equal(last("you"), "From another app.", "the shortcut");
+      await click("stop");
+      await choose("mode", "speakers");
     },
     "no agents and an offline runner": async () => {
       const {runners} = fakes.agents;

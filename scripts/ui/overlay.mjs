@@ -19,7 +19,7 @@ const Replace = Object.fromEntries([
   replace("main.js", [
     ["import {Call, Events} from \"/wails/runtime.js\";", "import {Call as RealCall, Events} from \"/wails/runtime.js\";\n" + fakes],
 
-    ["const startup = await call(\"Startup\");", user + "\nqueueMicrotask(async () => { while (!agents.runners.length) await call(\"Startup\").then(() => RealCall.ByName(\"main.Service.Startup\")); await runUser(); });\nconst startup = await call(\"Startup\");"],
+    ["const startup = await call(\"Startup\");", user + "\nqueueMicrotask(async () => { while (!agents.runners.length || !talk.runs.length) await call(\"Startup\").then(() => RealCall.ByName(\"main.Service.Startup\")); await runUser(); });\nconst startup = await call(\"Startup\");"],
   ]),
   replace("microphone.js", [
     ["export async function openMicrophone(", "export const openMicrophone = (...args) => globalThis.fakes.openMicrophone(...args);\nasync function realMicrophone("],

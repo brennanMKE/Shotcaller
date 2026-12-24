@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"net/textproto"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -26,10 +27,18 @@ const (
 
 // Client calls one kind of server, trying each URL in order.
 type Client struct {
-	name  string
-	urls  []string
-	token string
-	http  *http.Client
+	name string
+	http *http.Client
+
+	mu sync.Mutex
+	to Target
+}
+
+// Target is where a client sends its requests.
+type Target struct {
+	URLs  []string
+	Token func() (string, error) // asked for each request; nil for none
+	Voice string                 // of Mouthpiece; empty for its default
 }
 
 var tailnet = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
@@ -48,19 +57,28 @@ func onlyPrivate(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// NewClient returns a client for the servers at urls. The name appears in errors.
-func NewClient(name string, urls []string, token string) *Client {
+// NewClient returns a client. The name, Earshot or Mouthpiece, appears in errors.
+func NewClient(name string, to Target) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// A Mac that is asleep should not hold up a turn for long.
 	transport.DialContext = (&net.Dialer{Timeout: 3 * time.Second, Control: onlyPrivate}).DialContext
 	transport.Proxy = nil
-	clean := make([]string, 0, len(urls))
-	for _, u := range urls {
-		clean = append(clean, strings.TrimRight(u, "/"))
-	}
-	return &Client{name: name, urls: clean, token: token,
+	return &Client{name: name, to: to,
 		http: &http.Client{Transport: transport, Timeout: 2 * time.Minute,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+// Use changes the target from the next request on.
+func (c *Client) Use(to Target) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.to = to
+}
+
+func (c *Client) target() Target {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.to
 }
 
 // Error is an error response from a server.
@@ -118,29 +136,52 @@ func (c *Client) Transcribe(ctx context.Context, wav []byte, language string) (T
 
 // Speak asks Mouthpiece for a WAV clip of text. Language is "en" or "ko".
 func (c *Client) Speak(ctx context.Context, text, language string) ([]byte, error) {
-	body, err := json.Marshal(map[string]string{"text": text, "language": language, "format": "wav"})
+	request := map[string]string{"text": text, "language": language, "format": "wav"}
+	if voice := c.target().Voice; voice != "" {
+		request["voice"] = voice
+	}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}
 	return c.do(ctx, http.MethodPost, "/v1/speak", "application/json", body, maxAudio)
 }
 
-// Check confirms that a server answers and accepts the token.
+// Check confirms that a server of the right kind answers and accepts the token.
 func (c *Client) Check(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, err := c.do(ctx, http.MethodGet, "/v1/info", "", nil, maxJSON)
-	return err
+	data, err := c.do(ctx, http.MethodGet, "/v1/info", "", nil, maxJSON)
+	if err != nil {
+		return err
+	}
+	// Both servers have this page. Only Mouthpiece has voices.
+	var info struct{ Voices []string }
+	if json.Unmarshal(data, &info) != nil {
+		return fmt.Errorf("%s: another kind of server answered", c.name)
+	}
+	if (c.name == "Mouthpiece") != (len(info.Voices) > 0) {
+		return fmt.Errorf("%s: another kind of server answered. Are the addresses of Earshot and Mouthpiece swapped?", c.name)
+	}
+	return nil
 }
 
 // do tries the next server on a 503 or no answer, and not on other errors.
 func (c *Client) do(ctx context.Context, method, path, contentType string, body []byte, limit int64) ([]byte, error) {
-	if len(c.urls) == 0 {
+	to := c.target()
+	if len(to.URLs) == 0 {
 		return nil, fmt.Errorf("%s: no server is configured", c.name)
 	}
+	token := ""
+	if to.Token != nil {
+		var err error
+		if token, err = to.Token(); err != nil {
+			return nil, fmt.Errorf("%s: the token can't be read: %w", c.name, err)
+		}
+	}
 	var failures []error
-	for _, base := range c.urls {
-		data, err := c.once(ctx, method, base+path, contentType, body, limit)
+	for _, base := range to.URLs {
+		data, err := c.once(ctx, method, strings.TrimRight(base, "/")+path, token, contentType, body, limit)
 		if err == nil {
 			return data, nil
 		}
@@ -156,7 +197,7 @@ func (c *Client) do(ctx context.Context, method, path, contentType string, body 
 	return nil, errors.Join(failures...)
 }
 
-func (c *Client) once(ctx context.Context, method, url, contentType string, body []byte, limit int64) ([]byte, error) {
+func (c *Client) once(ctx context.Context, method, url, token, contentType string, body []byte, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -164,8 +205,8 @@ func (c *Client) once(ctx context.Context, method, url, contentType string, body
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -188,6 +229,10 @@ func (c *Client) once(ctx context.Context, method, url, contentType string, body
 	apiErr := &Error{Server: c.name, Status: res.StatusCode, Code: "http_error", Message: res.Status}
 	if json.Unmarshal(data, &wrapped) == nil && wrapped.Error.Code != "" {
 		apiErr.Code, apiErr.Message = wrapped.Error.Code, wrapped.Error.Message
+	}
+	if token != "" { // a server could repeat it
+		apiErr.Code = strings.ReplaceAll(apiErr.Code, token, "…")
+		apiErr.Message = strings.ReplaceAll(apiErr.Message, token, "…")
 	}
 	return nil, apiErr
 }

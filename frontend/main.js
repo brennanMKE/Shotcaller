@@ -2,17 +2,21 @@ import {Call, Events} from "/wails/runtime.js";
 import {encodeWAV, fromBase64, toBase64} from "./audio.mjs";
 import {checkComputer} from "./check.js";
 import {Conversation} from "./conversation.mjs";
+import {setUpHistory} from "./history.js";
+import {render} from "./markdown.mjs";
 import {chime, openMicrophone, play} from "./microphone.js";
+import {setUpSettings} from "./settings.js";
 import {Speaker} from "./speaker.mjs";
 import {Listener} from "./talk.mjs";
+import {$, button, describe, element, report, show} from "./ui.js";
 
 const call = (method, ...args) => Call.ByName(`main.Service.${method}`, ...args);
-const $ = (id) => document.getElementById(id);
 const mode = () => $("mode").value; // speakers, headset or hold
-const describe = (error) => error?.message || String(error);
+const longWork = 30_000; // milliseconds; worth a notification
 
 let agents = {runners: [], problem: "", settings: ""};
 let checking = false;
+let pageState = ""; // what the tray shows
 let problem = ""; // shown until the next request
 
 const speaker = new Speaker({
@@ -27,13 +31,51 @@ const talk = new Conversation({
   interrupt: (id) => call("Interrupt", id),
   agents: everyAgent,
   selected: chosen,
-  select: (agent) => {
-    $("agent").value = optionValue(agent);
-    localStorage.setItem("agent", $("agent").value);
-  },
+  select: selectAgent,
   chime: () => chime().catch(() => {}),
   onChange: () => draw(),
+  onEnd: (run, took) => {
+    if (took > longWork && settings.current?.notify) call("Notify", run.to.agent, run.state === "done").catch(() => {});
+  },
 });
+
+const settings = setUpSettings({
+  call,
+  busy: (runner) => talk.active.some((r) => r.to.runner === runner),
+  onChange: (now) => {
+    talk.options.progress = now.progress;
+    if (talk.microphone !== "off" && listeningAs !== listeningWith()) stopListening();
+    drawGuide();
+    draw();
+  },
+  onAgents: () => drawGuide(),
+  onHistoryDeleted: () => { for (const a of everyAgent()) talk.show(a); },
+});
+const past = setUpHistory({
+  call,
+  open: (c) => {
+    selectAgent(c);
+    talk.show({runner: c.runner, agent: c.agent}, c.items);
+    go("talk");
+  },
+  onDeleted: (c) => talk.show({runner: c.runner, agent: c.agent}),
+});
+
+function selectAgent(agent) {
+  if (!everyAgent().some((a) => optionValue(a) === optionValue(agent))) return;
+  $("agent").value = optionValue(agent);
+  localStorage.setItem("agent", $("agent").value);
+}
+
+// Opens a view, and a section of it.
+function go(view, section) {
+  show(view);
+  if (view === "history") past.load();
+  if (section) {
+    $(section).scrollIntoView();
+    $(section).focus({preventScroll: true});
+  }
+}
 
 function fail(message) {
   problem = message;
@@ -63,6 +105,8 @@ function draw() {
   $("listen").setAttribute("aria-pressed", String(talk.microphone === "on"));
   $("listen").disabled = checking || (!holding && talk.microphone === "waiting");
   $("mode").disabled = checking;
+  $("fix").hidden = !wrong;
+  $("new").disabled = !chosen() || talk.active.some((r) => optionValue(r.to) === $("agent").value);
   $("quiet").disabled = !speaker.speaking;
   $("again").hidden = !talk.silenced;
   $("stop").disabled = !talk.active.some((r) => r.state === "working");
@@ -70,6 +114,9 @@ function draw() {
   $("check").disabled = checking || Boolean(talk.active.length) || speaker.speaking;
   drawChoice();
   drawLog();
+  const state = {phase, micOn: talk.microphone === "on", speaking: speaker.speaking, working: !$("stop").disabled};
+  if (pageState === (pageState = JSON.stringify(state))) return;
+  call("SetState", state).catch(() => {});
 }
 
 let drawnChoice = null;
@@ -77,46 +124,53 @@ function drawChoice() {
   if (talk.choice === drawnChoice) return;
   drawnChoice = talk.choice;
   $("choice").hidden = !drawnChoice;
-  $("choices").replaceChildren(...(drawnChoice?.agents ?? []).map((agent) => {
-    const button = Object.assign(document.createElement("button"), {type: "button", textContent: `${agent.agent} on ${agent.runner}`});
-    button.addEventListener("click", () => talk.choose(agent));
-    return button;
-  }));
+  $("choices").replaceChildren(...(drawnChoice?.agents ?? []).map((a) => button(`${a.agent} on ${a.runner}`, () => talk.choose(a))));
 }
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
+const rows = new Map(); // run → its row
+
 function drawLog() {
-  const log = $("log");
-  for (const run of talk.runs) {
-    let item = document.getElementById(`run-${run.id}`);
-    if (!item) {
-      item = document.createElement("li");
-      item.id = `run-${run.id}`;
-      for (const part of ["you", "agent", "times"]) item.append(Object.assign(document.createElement("p"), {className: part}));
-      const stop = Object.assign(document.createElement("button"), {type: "button", className: "stop"});
-      stop.addEventListener("click", () => talk.stopAgents(run.id));
-      item.append(stop);
-      item.firstChild.textContent = run.text;
-      log.append(item);
-    }
-    const [, agent, times, stop] = item.children;
-    const text = run.answer ?? (run.state === "failed" ? run.error : run.state === "stopped" ? "Stopped." :
-      run.delivery === "steered" ? "Added to the request before it." : talk.waiting(run) ? "Waiting for the request before it." : "");
-    if (agent.textContent !== text) {
-      agent.textContent = text;
-      agent.toggleAttribute("data-error", run.state === "failed");
-      item.scrollIntoView({block: "end"});
-    }
-    agent.hidden = !text;
-    const name = everyAgent().length > 1 ? [`${run.to.agent} on ${run.to.runner}`] : [];
-    times.textContent = [...name, ...Object.entries(run.times).map(([k, v]) => `${k} ${seconds(v)}`)].join(" · ");
-    times.hidden = !times.textContent;
-    // One run is stopped with the button at the top.
-    stop.hidden = run.state !== "working" || talk.active.length < 2;
-    stop.textContent = talk.waiting(run) ? "Remove" : "Stop";
-    stop.setAttribute("aria-label", `${stop.textContent}: ${run.text}`);
+  for (const [run, row] of rows) {
+    if (talk.runs.includes(run)) continue;
+    row.item.remove();
+    rows.delete(run);
   }
+  const several = everyAgent().length > 1;
+  let before = null, grown = null;
+  for (const run of talk.runs) {
+    let row = rows.get(run);
+    if (!row) {
+      const part = (className) => element("div", {className});
+      row = {agent: part("agent"), times: element("p", {className: "times"}), text: null,
+        stop: Object.assign(button("Stop", () => talk.stopAgents(run.id)), {className: "stop"})};
+      row.item = element("li", {}, element("p", {className: "you", textContent: run.text}), row.agent, row.times, row.stop);
+      rows.set(run, row);
+      grown = row.item;
+    }
+    const next = before ? before.nextSibling : $("log").firstChild;
+    if (next !== row.item) $("log").insertBefore(row.item, next);
+    before = row.item;
+    const waits = talk.waiting(run);
+    const text = run.answer ?? (run.state === "failed" ? run.error || "It failed." : run.state === "stopped" ? "Stopped." :
+      run.delivery === "steered" ? "Added to the request before it." : waits ? "Waiting for the request before it." : "");
+    if (row.text !== text) {
+      row.text = text;
+      row.agent.replaceChildren(...render(text));
+      row.agent.toggleAttribute("data-error", run.state === "failed");
+      grown = row.item;
+    }
+    row.agent.hidden = !text;
+    const name = several ? [`${run.to.agent} on ${run.to.runner}`] : [];
+    row.times.textContent = [...name, ...Object.entries(run.times).map(([k, v]) => `${k} ${seconds(v)}`)].join(" · ");
+    row.times.hidden = !row.times.textContent;
+    // One run is stopped with the button at the top.
+    row.stop.hidden = run.state !== "working" || talk.active.length < 2;
+    row.stop.textContent = waits ? "Remove" : "Stop";
+    row.stop.setAttribute("aria-label", `${row.stop.textContent}: ${run.text}`);
+  }
+  grown?.scrollIntoView({block: "nearest"});
 }
 
 // Runner and agent names can contain anything, so options carry them as JSON.
@@ -141,23 +195,58 @@ async function showAgents() {
   const online = agents.runners.some((r) => r.online);
   let note = "";
   if (agents.problem) note = agents.problem;
-  else if (online && !options.length) note = `No agent is set up. Add one to ${agents.settings}, then open Shotcaller again. The README shows how.`;
+  else if (online && !options.length) note = "No agent is set up. Add one in Settings.";
   else if (!online) note = "Starting the runner…";
   $("agents").textContent = note;
   $("agents").toggleAttribute("data-error", Boolean(agents.problem));
+  drawGuide();
   draw();
 }
 
+const works = {earshot: false, mouthpiece: false, microphone: false};
+
+// The first-run guide, until the person closes it.
+function drawGuide() {
+  const open = settings.current && !settings.current.setup_done;
+  $("guide").hidden = !open;
+  if (!open) return;
+  const ready = Boolean(chosen()?.online);
+  const steps = {
+    servers: [works.earshot && works.mouthpiece, "Both speech servers work.", "Tell Shotcaller where Earshot and Mouthpiece run."],
+    microphone: [works.microphone, "The microphone works.", "Let Shotcaller use the microphone."],
+    agent: [ready, `${chosen()?.agent} is ready.`, "Add an agent, and the folder it works in."],
+    hello: [talk.runs.some((r) => r.answer), "The agent has answered.", "Try it."],
+  };
+  for (const [name, [done, yes, no]] of Object.entries(steps)) {
+    const step = $(`step-${name}`);
+    step.toggleAttribute("data-done", done);
+    step.querySelector("span").textContent = done ? `✓ ${yes}` : no;
+    step.querySelector("button").hidden = done;
+  }
+  $("hello").disabled = !ready;
+  $("setup-done").textContent = Object.values(steps).every(([done]) => done) ? "Done" : "Close this guide";
+}
+
+async function testServers() {
+  for (const name of ["earshot", "mouthpiece"]) works[name] = await settings.test(name);
+  drawGuide();
+}
+
 const listener = new Listener({
-  open: openMicrophone,
+  open: (onBlock) => openMicrophone(onBlock, {device: settings.current?.microphone}),
   onTurn: (blocks, sampleRate) => talk.turn(async () =>
     (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text),
   onHearing: (on) => talk.hear(on),
   deaf: () => mode() === "speakers" && speaker.speaking,
+  silence: () => (settings.current?.pause_ms ?? 1200) / 1000,
 });
+// What an open microphone depends on.
+const listeningWith = () => [mode() === "hold", settings.current?.microphone, settings.current?.pause_ms].join();
+let listeningAs = "";
 
 async function openWith(start) {
   problem = talk.problem = "";
+  listeningAs = listeningWith();
   talk.set({microphone: "waiting"});
   try {
     if (await start()) talk.set({microphone: "on"});
@@ -180,16 +269,18 @@ function press() {
 }
 function release() {
   if (!pressed) return;
-  pressed = false;
+  pressed = latched = false;
   listener.release();
   talk.set({microphone: "off"});
 }
 
-$("listen").addEventListener("click", () => {
-  if (mode() === "hold") return;
+function toggleListening() {
+  if (checking || talk.microphone === "waiting") return;
   if (talk.microphone === "on") stopListening();
   else openWith(() => listener.start());
-});
+}
+
+$("listen").addEventListener("click", () => { if (mode() !== "hold") toggleListening(); });
 $("listen").addEventListener("pointerdown", (event) => {
   if (mode() !== "hold" || event.button) return;
   $("listen").setPointerCapture?.(event.pointerId);
@@ -197,7 +288,7 @@ $("listen").addEventListener("pointerdown", (event) => {
 });
 for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) $("listen").addEventListener(name, release);
 // The space bar works anywhere but in a field or on another button.
-const talkKey = (event) => event.code === "Space" && mode() === "hold" && !event.target.closest("input, select, textarea, button:not(#listen), summary");
+const talkKey = (event) => event.code === "Space" && mode() === "hold" && !$("talk").hidden && !event.target.closest("input, select, textarea, button:not(#listen), summary");
 addEventListener("keydown", (event) => {
   if (!talkKey(event)) return;
   event.preventDefault();
@@ -208,23 +299,53 @@ addEventListener("keyup", (event) => {
   event.preventDefault();
   release();
 });
-addEventListener("blur", release); // the key may come up in another window
+// The key may come up in another window. The system-wide shortcut works there.
+addEventListener("blur", () => { if (!latched) release(); });
 
-$("mode").value = localStorage.getItem("mode") ?? "speakers";
-if (!$("mode").value) $("mode").value = "speakers";
-$("mode").addEventListener("change", () => {
-  localStorage.setItem("mode", mode());
-  if (talk.microphone !== "off") stopListening();
-  draw();
-});
+let latched = false; // pressed with the shortcut or the tray, until the next time
+const actions = {
+  talk() {
+    if (mode() !== "hold") return toggleListening();
+    if (pressed) return release();
+    latched = true;
+    press();
+  },
+  microphone: () => actions.talk(),
+  quiet: () => talk.stopSpeaking(),
+  stop: () => talk.stopAgents(),
+};
+Events.On("action", ({data}) => actions[data]?.());
 
 $("quiet").addEventListener("click", () => talk.stopSpeaking());
 $("again").addEventListener("click", () => talk.sayAgain());
 $("stop").addEventListener("click", () => talk.stopAgents());
 $("agent").addEventListener("change", () => {
   localStorage.setItem("agent", $("agent").value);
+  drawGuide();
   draw();
 });
+$("new").addEventListener("click", async () => {
+  const {runner, agent} = chosen();
+  try {
+    await call("NewConversation", runner, agent);
+    talk.show({runner, agent});
+  } catch (error) {
+    fail(describe(error));
+  }
+});
+for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => go(b.dataset.view));
+for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => go("settings", b.dataset.open));
+$("allow").addEventListener("click", async () => {
+  await openWith(async () => {
+    (await openMicrophone(() => {}, {})).stop();
+    works.microphone = true;
+    return false;
+  });
+  if (works.microphone) talk.set({microphone: "off"});
+  drawGuide();
+});
+$("hello").addEventListener("click", () => talk.say("Hello! Please introduce yourself in one sentence."));
+$("setup-done").addEventListener("click", () => settings.save({setup_done: true}));
 $("compose").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("text").value.trim();
@@ -233,16 +354,10 @@ $("compose").addEventListener("submit", (event) => {
   problem = "";
   talk.say(text);
 });
-$("progress").checked = localStorage.getItem("progress") !== "off";
-talk.options.progress = $("progress").checked;
-$("progress").addEventListener("change", (event) => {
-  talk.options.progress = event.target.checked;
-  localStorage.setItem("progress", event.target.checked ? "on" : "off");
-});
-
 Events.On("accept", ({data}) => talk.accept(data.id, data.delivery));
 Events.On("step", ({data}) => talk.step(data.id, data.text));
 Events.On("agents", showAgents);
+Events.On("history", ({data}) => fail(data.problem));
 
 function addResult({name, ok, detail}) {
   const item = document.createElement("li");
@@ -258,12 +373,12 @@ async function runCheck(onResult = addResult) {
   checking = true;
   $("results").replaceChildren();
   draw();
-  $("checking").textContent = "Checking. You will hear two short sets of tones.";
+  report("checking", "Checking. You will hear two short sets of tones.");
   const results = await checkComputer({
     checkEarshot: () => call("CheckEarshot"),
     checkMouthpiece: () => call("CheckMouthpiece"),
   }, onResult);
-  $("checking").textContent = "Check finished.";
+  report("checking", "Check finished.");
   checking = false;
   draw();
   return results;
@@ -284,5 +399,12 @@ if (startup.autoCheck) {
   await save(true);
 } else {
   if (startup.problem) fail(`Something needs fixing: ${startup.problem}`);
+  await settings.load();
   await showAgents();
+  const last = await call("LastConversation");
+  if (last && !talk.runs.length) {
+    selectAgent(last);
+    talk.show({runner: last.runner, agent: last.agent}, last.items);
+  }
+  if (!settings.current.setup_done) testServers();
 }
