@@ -65,6 +65,14 @@ xcrun notarytool store-credentials shotcaller-notary   # once; asks for your key
 NOTARY_PROFILE=shotcaller-notary scripts/build-mac.sh dmg
 ```
 
+**Ubuntu 24.04.** `scripts/build-linux.sh` makes a `.deb` with the app and the runner. Install it with `sudo apt install ./shotcaller_*.deb`, which also installs what it needs. On another computer the package can be used for its runner alone.
+
+**Windows 10 or later** (64-bit). `scripts/build-windows.sh` makes an installer, on any system with Go and NSIS. It installs for one person, without an administrator, and adds the WebView2 runtime if it is missing. It is not signed, so Windows warns about an unknown publisher.
+
+> On Windows, Shotcaller uses runners on other computers. Agents do not run on the Windows computer itself, because Karyatid has no sandbox there.
+
+CI builds the Ubuntu and Windows packages, installs them, checks audio and uninstalls them. They are kept as artifacts of each run.
+
 There are no automatic updates. Install a newer version over the old one; settings are kept.
 
 ## Compared with Agora

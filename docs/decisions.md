@@ -14,6 +14,9 @@
 - **The macOS app is for Apple Silicon only.** A universal build is possible, and compiles, but makes the two programs about twice as large (62 MB instead of 30 MB), and no Intel Mac is available to test it. macOS 26 is the last version for Intel Macs, and the speech servers need Apple Silicon anyway.
 - **One entitlement: `com.apple.security.device.audio-input`,** for the app. The web view's JIT runs in Apple's own process. The runner has none: hardened runtime does not pass to the agent CLIs it starts, and Seatbelt works without one. Agents cannot send Apple Events to other apps, because the app does not ask for that.
 - **No automatic updates yet.** People install a newer version over the old one. An updater needs a public place for releases and one more signing key to protect, which is not worth it before there are users. The app does not check for new versions, and does not say it does.
+- **The Windows installer is not signed.** That needs a certificate or signing service that costs money each year, and CI has no secrets. SmartScreen warns until then. Sign before offering it to people who do not know where it came from.
+- **Windows installs for one person,** with NSIS, so there is no administrator prompt. The WebView2 bootstrapper is the one inside the Wails module, which `go.sum` pins. It downloads the runtime from Microsoft.
+- **The Linux package is a `.deb` for Ubuntu 24.04 only,** the one distribution tested. It has an AppArmor profile, because Ubuntu 24.04 stops other programs from making the user namespaces that WebKit's sandbox and the runner's bubblewrap need.
 
 ## Tested on macOS 27 (M4 Pro)
 
@@ -59,5 +62,6 @@ CI runs the app with `--check` on both, with virtual sound devices, and keeps ea
 - The virtual cable feeds sound straight back, so these echo levels only suggest what real speakers do. Do not count on echo cancellation on Linux.
 - Not tested: real hardware, permission prompts, and conversations with an agent.
 - WebKitGTK keeps sound suspended until a click or until the page is recording. **Start listening** and **Send** are clicks, so normal use is not affected.
-- Linux needs GTK 4, WebKitGTK 6.0, and the GStreamer base, good and bad plugins with PulseAudio support. The exact packages are in `.github/workflows/ci.yml`. The runner has no user namespaces, so CI turns WebKit's sandbox off. Users should not.
+- Linux needs GTK 4, WebKitGTK 6.0, and the GStreamer base, good and bad plugins with PulseAudio support. The exact packages are in `.github/workflows/ci.yml`. The runner has no user namespaces, so CI turns WebKit's sandbox off for the bare program. Users should not.
+- CI also installs the packages and checks audio with the installed app. On Linux that is with WebKit's sandbox on. **Added on 2026-12-23 and not run yet.** Installing the WebView2 runtime where it is missing is not tested, because CI's Windows has it.
 - Windows needs the WebView2 runtime, and microphone access for desktop apps turned on in its privacy settings.

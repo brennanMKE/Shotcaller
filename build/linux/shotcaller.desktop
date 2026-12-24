@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Shotcaller
+Comment=Talk to your coding agents
+Exec=shotcaller
+Icon=shotcaller
+Terminal=false
+Categories=Development;
+StartupWMClass=shotcaller
