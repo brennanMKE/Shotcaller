@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 
@@ -26,7 +27,7 @@ type response struct {
 }
 
 // Handler accepts codes. Serve it only over TLS. paired is called after a
-// success, and blocked when wrong codes have closed the open one.
+// success, and blocked when an address has sent too many wrong codes.
 func (s *Store) Handler(paired func(Runner), blocked func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -46,7 +47,8 @@ func (s *Store) Handler(paired func(Runner), blocked func()) http.Handler {
 			http.Error(w, protocol.Mismatch(protocol.Version, in.Version), http.StatusConflict)
 			return
 		}
-		key, runner, full, err := s.Redeem(in.Code, in.About)
+		from, _, _ := net.SplitHostPort(r.RemoteAddr)
+		key, runner, full, err := s.Redeem(from, in.Code, in.About)
 		if full {
 			blocked()
 		}

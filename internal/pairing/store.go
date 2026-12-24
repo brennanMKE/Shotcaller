@@ -59,7 +59,8 @@ type Store struct {
 	runners []entry
 	code    [32]byte // hash
 	expires time.Time
-	left    int // attempts; 0 means no code is open
+	open    bool           // there is a code
+	wrong   map[string]int // codes, by address
 }
 
 // ErrCode is all that a runner is told about a code that does not work.
@@ -99,7 +100,8 @@ func (s *Store) NewCode() (code string, expires time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	code = rand.Text()
-	s.code, s.expires, s.left = sha256.Sum256([]byte(code)), s.now().Add(codeLife), attempts
+	s.code, s.expires, s.open = sha256.Sum256([]byte(code)), s.now().Add(codeLife), true
+	s.wrong = map[string]int{}
 	return code, s.expires
 }
 
@@ -107,23 +109,27 @@ func (s *Store) NewCode() (code string, expires time.Time) {
 func (s *Store) CancelCode() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.left = 0
+	s.open = false
 }
 
 // Redeem exchanges a code for a key, which only the runner will have. blocked
-// means that this wrong code was one too many.
-func (s *Store) Redeem(code string, about About) (key string, r Runner, blocked bool, err error) {
+// means that this wrong code was one too many from that address. The open code
+// goes on working for others, or a stranger could stop all pairing. It has 130
+// random bits, so the limit is not what protects it.
+func (s *Store) Redeem(from, code string, about About) (key string, r Runner, blocked bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.left == 0 || !s.now().Before(s.expires) {
+	if !s.open || s.wrong[from] >= attempts || !s.now().Before(s.expires) {
 		return "", r, false, ErrCode
 	}
 	hash := sha256.Sum256([]byte(code))
 	if subtle.ConstantTimeCompare(hash[:], s.code[:]) != 1 {
-		s.left--
-		return "", r, s.left == 0, ErrCode
+		if len(s.wrong) < 1000 || s.wrong[from] > 0 {
+			s.wrong[from]++
+		}
+		return "", r, s.wrong[from] == attempts, ErrCode
 	}
-	s.left = 0
+	s.open = false
 	about.Name = s.freeName(clean(about.Name))
 	key = rand.Text() + rand.Text()
 	r = Runner{ID: rand.Text(), About: about.clean(), Paired: s.now()}

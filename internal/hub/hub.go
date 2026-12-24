@@ -33,7 +33,7 @@ type Options struct {
 	OnWaiting    func()        // Waiting has something new
 	OnApprovals  func()        // Approvals has changed
 	ApprovalWait time.Duration // before the runner refuses by itself
-	MaxLinks     int           // of each kind: local and paired
+	MaxLinks     int           // of one runner: a new one replaces the old one
 
 	// Identify finds the paired runner that has a key. Without it there are
 	// none. OnHello is called each time one connects.
@@ -62,12 +62,11 @@ type Runner struct {
 type Hub struct {
 	opt     Options
 	keyHash [32]byte
-	slots   chan struct{} // of the local runner
-	remote  chan struct{} // of paired runners
 
 	mu       sync.Mutex
 	closed   bool
 	links    map[*protocol.Link]string // open connections → runner id
+	open     map[string]int            // connections of each runner, also new ones
 	runners  map[string]*runnerState
 	problems map[string]string // runner id → why it was turned away
 	runs     map[string]*run
@@ -122,10 +121,10 @@ func New(opt Options) (*Hub, error) {
 		opt.Away = 30 * time.Second
 	}
 	if opt.MaxLinks == 0 {
-		opt.MaxLinks = 16
+		opt.MaxLinks = 4
 	}
-	h := &Hub{opt: opt, keyHash: sha256.Sum256([]byte(opt.Key)), slots: make(chan struct{}, opt.MaxLinks),
-		remote: make(chan struct{}, opt.MaxLinks), links: map[*protocol.Link]string{}, runners: map[string]*runnerState{}, problems: map[string]string{}, runs: map[string]*run{}}
+	h := &Hub{opt: opt, keyHash: sha256.Sum256([]byte(opt.Key)), open: map[string]int{},
+		links: map[*protocol.Link]string{}, runners: map[string]*runnerState{}, problems: map[string]string{}, runs: map[string]*run{}}
 	h.load()
 	return h, nil
 }
@@ -234,7 +233,7 @@ func (h *Hub) unlock() {
 
 // ServeHTTP accepts the local runner. Serve it on loopback only.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	h.serve(w, r, h.slots, func(key string) (string, string, bool) {
+	h.serve(w, r, func(key string) (string, string, bool) {
 		hash := sha256.Sum256([]byte(key))
 		return Local, "", subtle.ConstantTimeCompare(hash[:], h.keyHash[:]) == 1
 	})
@@ -244,7 +243,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // runner's key does not work here.
 func (h *Hub) Paired() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.serve(w, r, h.remote, func(key string) (string, string, bool) {
+		h.serve(w, r, func(key string) (string, string, bool) {
 			if h.opt.Identify == nil {
 				return "", "", false
 			}
@@ -253,7 +252,7 @@ func (h *Hub) Paired() http.Handler {
 	})
 }
 
-func (h *Hub) serve(w http.ResponseWriter, r *http.Request, slots chan struct{}, identify func(key string) (id, name string, ok bool)) {
+func (h *Hub) serve(w http.ResponseWriter, r *http.Request, identify func(key string) (id, name string, ok bool)) {
 	// Runners are programs. Only a web page sends an origin.
 	if len(r.Header.Values("Origin")) > 0 {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -265,10 +264,23 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, slots chan struct{},
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	select {
-	case slots <- struct{}{}:
-		defer func() { <-slots }()
-	default:
+	h.mu.Lock()
+	full := h.open[id] >= h.opt.MaxLinks
+	if !full {
+		h.open[id]++
+	}
+	h.mu.Unlock()
+	defer func() {
+		if full {
+			return
+		}
+		h.mu.Lock()
+		if h.open[id]--; h.open[id] == 0 {
+			delete(h.open, id)
+		}
+		h.mu.Unlock()
+	}()
+	if full {
 		http.Error(w, "too many connections", http.StatusServiceUnavailable)
 		return
 	}

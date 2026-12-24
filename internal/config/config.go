@@ -71,27 +71,38 @@ func defaults() Options {
 	return Options{Voice: "female", Listening: "hands-free", Output: "speakers", PauseMS: 1200, Progress: true, History: History{On: true}}
 }
 
-func (o Options) check() error {
+func (o Options) check() error { return o.repair() }
+
+// repair gives every option with a value that can't be used its default, and
+// says what was wrong.
+func (o *Options) repair() error {
+	var wrong error
+	standard := defaults()
 	for _, f := range []struct {
-		name, value string
-		allowed     []string
+		name     string
+		value    *string
+		standard string
+		allowed  []string
 	}{
-		{"language", o.Language, []string{"", "en", "ko"}},
-		{"voice", o.Voice, []string{"female", "male"}},
-		{"listening", o.Listening, []string{"hands-free", "push-to-talk"}},
-		{"output", o.Output, []string{"speakers", "headset"}},
+		{"language", &o.Language, standard.Language, []string{"", "en", "ko"}},
+		{"voice", &o.Voice, standard.Voice, []string{"female", "male"}},
+		{"listening", &o.Listening, standard.Listening, []string{"hands-free", "push-to-talk"}},
+		{"output", &o.Output, standard.Output, []string{"speakers", "headset"}},
 	} {
-		if !slices.Contains(f.allowed, f.value) {
-			return fmt.Errorf("%s can't be %q", f.name, f.value)
+		if !slices.Contains(f.allowed, *f.value) {
+			wrong = errors.Join(wrong, fmt.Errorf("%s can't be %q", f.name, *f.value))
+			*f.value = f.standard
 		}
 	}
 	if o.PauseMS < MinPauseMS || o.PauseMS > MaxPauseMS {
-		return fmt.Errorf("pause_ms must be from %d to %d", MinPauseMS, MaxPauseMS)
+		wrong = errors.Join(wrong, fmt.Errorf("pause_ms must be from %d to %d", MinPauseMS, MaxPauseMS))
+		o.PauseMS = standard.PauseMS
 	}
 	if o.History.Days < 0 || o.History.Days > MaxDays {
-		return fmt.Errorf("history days must be from 0 to %d", MaxDays)
+		wrong = errors.Join(wrong, fmt.Errorf("history days must be from 0 to %d", MaxDays))
+		o.History = History{}
 	}
-	return nil
+	return wrong
 }
 
 // Check reports what Save would refuse.
@@ -123,7 +134,8 @@ func Path() (string, error) {
 }
 
 // Load reads the settings file. A missing file means servers on this computer.
-// After an error the result can still be used, and stores no history.
+// After an error the result can still be used: what is wrong has its default, and
+// history is off unless the file is clear about it.
 func Load(path string) (Config, error) {
 	c := Config{
 		Earshot:    Server{URLs: []string{"http://127.0.0.1:8090"}},
@@ -135,18 +147,20 @@ func Load(path string) (Config, error) {
 		return c, nil
 	}
 	c.SetupDone = true // files from before the guide do not say
-	if err == nil {
-		if err = json.Unmarshal(data, &c); err == nil {
-			err = c.Options.check()
-		}
-		if err != nil {
-			err = fmt.Errorf("%s: %w", path, err)
+	if err != nil {
+		c.History.On = false // the file may have turned it off
+		return c, err
+	}
+	if err = json.Unmarshal(data, &c); err != nil {
+		// The rest of the file counts, if only one value has the wrong type.
+		var kind *json.UnmarshalTypeError
+		var only struct{ History History }
+		if !errors.As(err, &kind) || errors.As(json.Unmarshal(data, &only), &kind) {
+			c.History.On = false
 		}
 	}
-	if err != nil {
-		c.Options = defaults()
-		c.SetupDone = true
-		c.History.On = false // the file may have turned it off
+	if err = errors.Join(err, c.Options.repair()); err != nil {
+		err = fmt.Errorf("%s: %w", path, err)
 	}
 	return c, err
 }

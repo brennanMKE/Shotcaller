@@ -346,7 +346,9 @@ func TestPairedRunners(t *testing.T) {
 
 	// b can't answer for a.
 	b.send(protocol.Message{Type: protocol.Finish, RunID: "3", Status: protocol.Completed, Full: "no"})
-	b.want(protocol.FinishAck, "3")
+	// Not confirmed either: it may be the same computer, paired again.
+	b.send(protocol.Message{Type: protocol.Finish, RunID: "nobody's", Status: protocol.Completed, Full: "no"})
+	b.want(protocol.FinishAck, "nobody's")
 
 	for _, c := range []struct{ url, key string }{{url, "key-a"}, {s.URL, key}, {s.URL, "key-c"}} {
 		if _, res, err := dial(t, c.url, http.Header{"Authorization": {"Bearer " + c.key}}); err == nil || res == nil || res.StatusCode != 401 {
@@ -434,6 +436,7 @@ func TestWaiting(t *testing.T) {
 	h.Dismiss("failed") // while its runner is away
 	h.Dismiss("gone")
 	r = connect(t, h, url, "answered", "failed")
+	r.want(protocol.Interrupt, "failed") // nobody wants it, and the runner may still work on it
 	r.send(protocol.Message{Type: protocol.Finish, RunID: "failed", Status: protocol.Failed, Error: "why"})
 	r.want(protocol.FinishAck, "failed")
 	r.send(finish)

@@ -78,6 +78,7 @@ type Session struct {
 	stopped bool
 
 	starting atomic.Bool // start holds mu
+	idle     time.Duration
 }
 
 // process is one life of the CLI.
@@ -85,7 +86,9 @@ type process struct {
 	runtime.Runtime
 	state   string
 	resumed bool
-	ended   int               // turns that have ended
+	ended   int               // turns that have ended without failing
+	used    time.Time         // when a turn last ended
+	resting bool              // it was ended because it had no work
 	turns   []string          // sent and not ended, oldest first
 	joined  map[string]string // steered turn → the turn that has its answer
 	held    []runtime.Turn    // waiting for the running turn to end, oldest first
@@ -93,9 +96,15 @@ type process struct {
 	gone    chan struct{}
 }
 
+const (
+	sendWait = time.Minute // for the CLI to take a message
+	stopWait = 3 * time.Second
+	idleWait = 30 * time.Minute // before a process without work ends
+)
+
 // New returns a session. resume is an earlier session's id, or empty.
 func New(cfg Config, resume string, events Events, save func(string)) *Session {
-	return &Session{cfg: cfg, resume: resume, events: events, save: save}
+	return &Session{idle: idleWait, cfg: cfg, resume: resume, events: events, save: save}
 }
 
 // Send gives the agent one message. During a turn, the message joins it if the
@@ -154,7 +163,15 @@ func (s *Session) pass(ctx context.Context, p *process, turn runtime.Turn) (runt
 	if err := s.events.Start(turn.ID); err != nil {
 		return 0, err
 	}
-	return p.Send(ctx, turn)
+	// Once a message is on its way, only Interrupt may stop it: giving up here
+	// would leave the agent working while everyone thinks that it stopped.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendWait)
+	defer cancel()
+	delivery, err := p.Send(ctx, turn)
+	if err != nil && ctx.Err() != nil {
+		go p.Stop(context.Background()) // nobody knows what it does now
+	}
+	return delivery, err
 }
 
 func (p *process) remove(id string) bool {
@@ -229,7 +246,7 @@ func (s *Session) Close() {
 		return
 	}
 	p.interrupt()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
 	defer cancel()
 	_ = p.Stop(ctx)
 	<-p.gone
@@ -252,8 +269,10 @@ func (s *Session) follow(p *process) {
 		}
 	}
 	s.mu.Lock()
-	s.resume = p.SessionID()
-	if p.resumed && p.ended == 0 {
+	if id := p.SessionID(); id != "" {
+		s.resume = id
+	}
+	if p.resumed && p.ended == 0 && !s.stopped && !p.resting {
 		s.resume = "" // the saved session may be what is wrong: start over
 	}
 	if s.proc == p {
@@ -277,7 +296,7 @@ func (s *Session) follow(p *process) {
 func (s *Session) end(p *process, id string, r Result) {
 	s.mu.Lock()
 	known := p.remove(id)
-	if r.Status == runtime.StatusCompleted {
+	if r.Status != runtime.StatusFailed {
 		p.ended++
 	}
 	var joined []string
@@ -288,14 +307,36 @@ func (s *Session) end(p *process, id string, r Result) {
 		}
 	}
 	s.next(p)
+	p.used = time.Now()
+	time.AfterFunc(s.idle, func() { s.rest(p) })
 	s.mu.Unlock()
 	if known {
-		s.save(p.SessionID())
+		if session := p.SessionID(); session != "" {
+			s.save(session)
+		}
 		s.events.End(id, r)
 	}
 	for _, j := range joined {
 		s.events.End(j, Result{Status: r.Status, Err: r.Err})
 	}
+}
+
+// rest ends a process that has had no work for a while. The next message starts
+// another one, which goes on with the same session.
+func (s *Session) rest(p *process) {
+	s.sending.Lock() // a new message waits until this is done
+	defer s.sending.Unlock()
+	s.mu.Lock()
+	if s.stopped || s.proc != p || len(p.turns)+len(p.held) > 0 || time.Since(p.used) < s.idle {
+		s.mu.Unlock()
+		return
+	}
+	p.resting = true
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+	defer cancel()
+	_ = p.Stop(ctx)
+	<-p.gone
 }
 
 func result(e runtime.Event) Result {
@@ -402,7 +443,9 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 	}
 	p := &process{Runtime: newRuntime(), state: state, resumed: s.resume != "", joined: map[string]string{}, gone: make(chan struct{})}
 	if err := p.Start(ctx, spec); err != nil {
-		s.resume = "" // it may be the saved session: the next message starts a new one
+		if ctx.Err() == nil {
+			s.resume = "" // it may be the saved session: the next message starts a new one
+		}
 		return nil, errors.New(clean(err.Error()))
 	}
 	keep = true

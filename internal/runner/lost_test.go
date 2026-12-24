@@ -136,6 +136,12 @@ func newLossy(t *testing.T, away time.Duration) *lossy {
 	l.rig = &rig{t: t, state: t.TempDir(), app: App{URL: "ws://" + l.net.socket.Addr().String(), Key: key},
 		config: Config{Name: "desk", AllowUnsandboxed: true, Agents: []Agent{fakeAgent(t, runtime.Fake)}}}
 	l.launch()
+	t.Cleanup(func() { // Windows can't delete a folder that a program works in
+		_ = os.WriteFile(filepath.Join(l.work, "finish"), nil, 0o600)
+		if goruntime.GOOS == "windows" {
+			time.Sleep(time.Second)
+		}
+	})
 	return l
 }
 

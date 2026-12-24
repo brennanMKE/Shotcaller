@@ -221,3 +221,20 @@ func TestLateAnswerIsStored(t *testing.T) {
 		t.Errorf("got %+v", turn)
 	}
 }
+
+// The answer to a request that was running when history was turned off.
+func TestHistoryTurnedOffDuringWork(t *testing.T) {
+	s := testService(t, filepath.Join(t.TempDir(), "history.db"), keepAll)
+	c, err := s.history.begin("desk", "Elliot", "1", "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.history.use(config.History{}); err != nil {
+		t.Fatal(err)
+	}
+	s.history.end("1", hub.Answer{Spoken: "private", Full: "private"}, nil)
+	got, err := s.Conversation(c)
+	if err != nil || len(got.Items) != 1 || got.Items[0].Full != "" || got.Items[0].Spoken != "" || got.Items[0].Status != protocol.Completed {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}

@@ -55,7 +55,12 @@ func TestLiveService(t *testing.T) {
 	}
 	command(code.Text+"\n", "pair", "--name", "clean")
 	command("", "install")
-	t.Cleanup(func() { command("", "remove") })
+	removed := false
+	t.Cleanup(func() {
+		if !removed {
+			command("", "remove")
+		}
+	})
 	id := s.PairedRunners()[0].ID
 	online := func(want bool) func(Status) bool {
 		return func(st Status) bool {
@@ -83,5 +88,6 @@ func TestLiveService(t *testing.T) {
 	})
 	ask("2")
 	command("", "remove")
+	removed = true
 	waitUntil(t, a, "gone", online(false))
 }

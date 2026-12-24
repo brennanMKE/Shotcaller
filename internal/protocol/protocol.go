@@ -231,6 +231,9 @@ func (m Message) check() error {
 
 // Clip shortens s to at most max bytes without splitting a character.
 func Clip(s string, max int) string {
+	// JSON makes a broken character longer, and then the other side would
+	// find the text too long.
+	s = strings.ToValidUTF8(s, "\uFFFD")
 	if len(s) <= max {
 		return s
 	}

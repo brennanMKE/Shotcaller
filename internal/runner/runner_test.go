@@ -360,3 +360,19 @@ func TestNeverUnencrypted(t *testing.T) {
 		}
 	}
 }
+
+func TestRealPaths(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "link")
+	if err := os.Mkdir(filepath.Join(dir, "real"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "real"), link); err != nil {
+		t.Skip(err)
+	}
+	real, _ := filepath.EvalSymlinks(filepath.Join(dir, "real"))
+	got := realPaths([]string{filepath.Join(link, "not", "yet"), ".ssh"})
+	if len(got) != 3 || got[1] != ".ssh" || got[2] != filepath.Join(real, "not", "yet") {
+		t.Errorf("got %q", got)
+	}
+}

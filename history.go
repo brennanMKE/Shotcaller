@@ -102,6 +102,9 @@ func (h *history) end(id string, answer hub.Answer, err error) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if !h.on { // it was turned off meanwhile
+		t.Spoken, t.Full, t.Error = "", "", ""
+	}
 	if h.store != nil {
 		h.failed(h.store.End(t))
 	}

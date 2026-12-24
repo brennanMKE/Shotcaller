@@ -87,7 +87,7 @@ func New(cfg Config, stateDir string, hide []string) (*Runner, error) {
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return nil, err
 	}
-	r := &Runner{cfg: cfg, stateDir: stateDir, hide: append(slices.Clone(hide), stateDir),
+	r := &Runner{cfg: cfg, stateDir: stateDir, hide: realPaths(append(slices.Clone(hide), stateDir)),
 		conversations: map[conversation]*talk{}, saved: map[string]string{}, runs: map[string]*run{}, woke: make(chan struct{}, 1), approvalWait: protocol.ApprovalWait}
 	var err error
 	if r.unlock, err = Lock(stateDir, lockWait); err != nil {
@@ -106,6 +106,25 @@ func New(cfg Config, stateDir string, hide []string) (*Runner, error) {
 		_ = json.Unmarshal(data, &r.saved) // without it, conversations start over
 	}
 	return r, nil
+}
+
+// realPaths adds where each path really is. The sandbox compares real paths, so
+// a path through a link would hide nothing.
+func realPaths(paths []string) []string {
+	all := slices.Clone(paths)
+	for _, p := range paths {
+		rest := ""
+		for at := filepath.Clean(p); filepath.IsAbs(at); at = filepath.Dir(at) {
+			if real, err := filepath.EvalSymlinks(at); err == nil {
+				if real = filepath.Join(real, rest); !slices.Contains(all, real) {
+					all = append(all, real)
+				}
+				break
+			}
+			rest = filepath.Join(filepath.Base(at), rest) // it may not exist yet
+		}
+	}
+	return all
 }
 
 // recall takes up the runs of the runner before this one. Nobody can say how
@@ -312,7 +331,10 @@ func (r *Runner) report(link *protocol.Link, run *run) {
 		return
 	}
 	if run.result != nil {
-		_ = link.Send(*run.result)
+		if err := link.Send(*run.result); err != nil { // it can never be sent as it is
+			log.Print("could not send a result: ", err)
+			_ = link.Send(protocol.Message{Type: protocol.Finish, RunID: run.RunID, Status: protocol.Failed, Error: "the answer could not be sent"})
+		}
 	} else if run.delivery != "" {
 		_ = link.Send(protocol.Message{Type: protocol.Accepted, RunID: run.RunID, Delivery: run.delivery})
 	}
@@ -437,7 +459,7 @@ func (r *Runner) begin(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	run, old := r.runs[id], r.journal.records[id]
-	if r.closed || run == nil || run.result != nil || old == nil {
+	if r.closed || run == nil || run.result != nil || run.stopped || old == nil {
 		return errors.New("the request is over")
 	}
 	next := *old
@@ -499,7 +521,7 @@ func (r *Runner) finish(id string, result agent.Result) {
 	}
 	switch {
 	case result.Status == runtime.StatusCompleted:
-	case run.stopped && result.Unsent:
+	case run.stopped && (result.Unsent || !next.Started):
 		m.Status, m.Error = protocol.Interrupted, ""
 	case run.stopped:
 	case result.Unsent:

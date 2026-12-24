@@ -47,12 +47,19 @@ func TestOptions(t *testing.T) {
 	if err != nil || c.Options != want || c.Agent.Workspace != "/w" {
 		t.Errorf("old file: got %+v, %v", c, err)
 	}
-	for _, bad := range []string{`{"voice":"robot"}`, `{"language":"fr"}`, `{"pause_ms":5}`, `{"history":{"days":-1}}`, `{`} {
+	// What is wrong gets its default. History stays off if the file isn't clear.
+	for bad, history := range map[string]bool{`{"voice":"robot"}`: true, `{"language":"fr"}`: true, `{"pause_ms":5}`: true, `{"history":{"days":-1}}`: false,
+		`{"history":"no"}`: false, `{"earshot":{"urls":"http://a"},"history":{"on":"no"}}`: false, `{`: false} {
 		os.WriteFile(path, []byte(bad), 0o600)
 		c, err := Load(path)
-		if err == nil || c.Voice != "female" || c.History.On || !c.SetupDone {
+		if err == nil || c.Voice != "female" || c.PauseMS != 1200 || c.Language != "" || c.History.On != history || !c.SetupDone {
 			t.Errorf("%s: got %+v, %v", bad, c.Options, err)
 		}
+	}
+	os.WriteFile(path, []byte(`{"earshot":{"urls":"http://a"},"mouthpiece":{"urls":["http://m"]},"pause_ms":5,"language":"ko","history":{"on":true,"days":30}}`), 0o600)
+	c, err = Load(path)
+	if err == nil || c.Mouthpiece.URLs[0] != "http://m" || c.Language != "ko" || c.PauseMS != 1200 || c.History != (History{On: true, Days: 30}) {
+		t.Errorf("the good values are gone: %+v, %v", c, err)
 	}
 }
 

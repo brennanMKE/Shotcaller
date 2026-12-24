@@ -17,6 +17,7 @@ import (
 	"github.com/brennanMKE/Shotcaller/internal/config"
 	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/local"
+	"github.com/brennanMKE/Shotcaller/internal/private"
 	"github.com/brennanMKE/Shotcaller/internal/runner"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
@@ -250,6 +251,13 @@ func (s *settings) change(data json.RawMessage) (before, after config.Config, er
 	}
 	if err := after.Check(); err != nil {
 		return before, before, err
+	}
+	if s.problem != "" { // saving replaces what could not be read
+		if data, err := os.ReadFile(s.path); err == nil {
+			if err := private.WriteFile(s.path+".bak", data); err != nil {
+				return before, before, err
+			}
+		}
 	}
 	for _, v := range servers {
 		if v.token != "" {

@@ -336,6 +336,11 @@ func (h *Hub) abandon(runner string) {
 // reconcile compares the app's open runs with those of a runner that has just
 // connected. The caller holds h.mu.
 func (h *Hub) reconcile(link *protocol.Link, runner string, has []string) {
+	for _, id := range has {
+		if h.runs[id] == nil { // nobody wants it any more
+			_ = link.Send(protocol.Message{Type: protocol.Interrupt, RunID: id})
+		}
+	}
 	for id, r := range h.runs {
 		if r.Runner != runner || r.result != nil {
 			continue
@@ -370,7 +375,10 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 	}
 	r := h.runs[m.RunID]
 	if r != nil && r.Runner != runner {
-		r = nil // another runner's run
+		// Another runner's run. Or this computer was paired again, and then
+		// it must keep the answer.
+		h.mu.Unlock()
+		return
 	}
 	step, delivery := "", ""
 	switch m.Type {

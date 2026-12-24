@@ -4,6 +4,7 @@ package private
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // WriteFile replaces a file in one step, so a crash leaves the old content or
@@ -27,5 +28,17 @@ func WriteFile(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" { // it can't sync a folder
+		return nil
+	}
+	// Otherwise a power cut could bring the old file back.
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }

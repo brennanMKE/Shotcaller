@@ -37,7 +37,7 @@ func newRemote(dir string, h *hub.Hub, paired *pairing.Store, emit func(event st
 
 // names are the names a paired runner can't have.
 func (r *remote) names() []string {
-	names := []string{"This computer"}
+	names := []string{"This computer", hub.Local} // the page finds runners by id or name
 	for _, other := range r.hub.Runners() {
 		names = append(names, other.Name)
 	}

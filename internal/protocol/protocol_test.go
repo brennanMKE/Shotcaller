@@ -84,3 +84,14 @@ func TestClip(t *testing.T) {
 		}
 	}
 }
+
+func TestClipBrokenText(t *testing.T) {
+	m := Message{Type: Finish, RunID: "1", Status: Failed, Error: Clip(strings.Repeat("x", MaxError-10)+strings.Repeat("\xff.", 10), MaxError)}
+	data, err := Encode(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(data); err != nil {
+		t.Errorf("the other side refuses it: %v", err)
+	}
+}

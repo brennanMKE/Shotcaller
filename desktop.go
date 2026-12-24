@@ -42,6 +42,7 @@ type desktop struct {
 	mu         sync.Mutex
 	state      PageState
 	shortcutOn bool
+	asking     sync.Mutex                         // one question about notifications at a time
 	notifier   *notifications.NotificationService // nil until it is turned on
 }
 
@@ -167,15 +168,18 @@ func (d *desktop) setShortcut(on bool) error {
 
 // setNotifications asks the person for permission when it turns them on.
 func (d *desktop) setNotifications(on bool) error {
+	d.asking.Lock()
+	defer d.asking.Unlock()
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	had := d.notifier != nil
 	if !on {
 		d.notifier = nil
+	}
+	d.mu.Unlock()
+	if !on || had {
 		return nil
 	}
-	if d.notifier != nil {
-		return nil
-	}
+	// Without d.mu, because the person may take a while.
 	n := notifications.New()
 	if err := n.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
 		return err
@@ -188,7 +192,9 @@ func (d *desktop) setNotifications(on bool) error {
 		return errors.New("notifications are turned off for Shotcaller in the system settings")
 	}
 	n.OnNotificationResponse(func(notifications.NotificationResult) { d.show() })
+	d.mu.Lock()
 	d.notifier = n
+	d.mu.Unlock()
 	return nil
 }
 

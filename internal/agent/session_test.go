@@ -1,0 +1,142 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Kolonnade/Karyatid/runtime"
+)
+
+// The fake agent CLI is this test binary.
+func TestMain(m *testing.M) {
+	if os.Getenv(runtime.FakeCLIEnv) == "1" {
+		os.Exit(runtime.FakeCLI(os.Args[1:], os.Stdin, os.Stdout))
+	}
+	runtime.RegisterFakes()
+	os.Exit(m.Run())
+}
+
+type talker struct {
+	t       *testing.T
+	cfg     Config
+	saved   string
+	results chan Result
+	*Session
+}
+
+func newTalker(t *testing.T) *talker {
+	k := &talker{t: t, results: make(chan Result, 10), cfg: Config{CLI: runtime.Fake, Bin: os.Args[0], Workspace: t.TempDir(),
+		Access: runtime.AccessWorkspace, Env: []string{runtime.FakeStateEnv + "=" + t.TempDir()}, Unsandboxed: true}}
+	k.open()
+	t.Cleanup(func() { k.Close() })
+	return k
+}
+
+func (k *talker) open() {
+	k.Session = New(k.cfg, k.saved, Events{Start: func(string) error { return nil }, Step: func(string, string) {},
+		End: func(_ string, r Result) { k.results <- r }}, func(id string) { k.saved = id })
+}
+
+func (k *talker) send(text string) {
+	k.t.Helper()
+	if _, err := k.Send(context.Background(), text, text); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
+func (k *talker) remembers(what string) {
+	k.t.Helper()
+	k.send("What word was it?")
+	if r := <-k.results; !strings.Contains(r.Full, "pelican") {
+		k.t.Errorf("%s: the memory is gone: %+v", what, r)
+	}
+}
+
+func TestMemorySurvives(t *testing.T) {
+	k := newTalker(t)
+	k.send("Remember the word pelican.")
+	<-k.results
+
+	k.Close()
+	k.open()
+	k.send("Count slowly from 1 to 500.") // the first turn after a restart
+	k.Close()
+	<-k.results
+	k.open()
+	k.remembers("closed during a turn")
+
+	k.Close()
+	k.open()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := k.Send(ctx, "x", "x"); err == nil {
+		<-k.results
+	}
+	k.remembers("stopped while the CLI started")
+
+	k.Close()
+	k.open()
+	k.send("Count slowly from 1 to 500.")
+	time.Sleep(200 * time.Millisecond)
+	k.Interrupt("Count slowly from 1 to 500.")
+	<-k.results
+	k.Close()
+	k.open()
+	k.remembers("stopped by the person")
+}
+
+func TestRest(t *testing.T) {
+	k := newTalker(t)
+	k.idle = 200 * time.Millisecond
+	k.send("Remember the word pelican.")
+	<-k.results
+	k.mu.Lock()
+	p := k.proc
+	k.mu.Unlock()
+	select {
+	case <-p.gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("an idle process goes on")
+	}
+	k.send("Count slowly from 1 to 100.") // longer than the wait
+	if r := <-k.results; r.Status != runtime.StatusCompleted {
+		t.Errorf("ended a process at work: %+v", r)
+	}
+	k.remembers("after a rest")
+}
+
+// slow is a CLI that takes a moment to accept a message.
+type slow struct {
+	runtime.Runtime
+	interrupted bool
+}
+
+func (s *slow) Send(ctx context.Context, _ runtime.Turn) (runtime.Delivery, error) {
+	select {
+	case <-ctx.Done():
+		return 0, errors.New("gave up")
+	case <-time.After(300 * time.Millisecond):
+		return runtime.Started, nil
+	}
+}
+func (s *slow) Interrupt(context.Context) error    { s.interrupted = true; return nil }
+func (s *slow) Capabilities() runtime.Capabilities { return runtime.Capabilities{} }
+
+func TestStopOnTheWay(t *testing.T) {
+	s := New(Config{}, "", Events{Start: func(string) error { return nil }}, func(string) {})
+	cli := &slow{}
+	s.proc = &process{Runtime: cli, joined: map[string]string{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	if _, err := s.Send(ctx, "1", "work"); err != nil {
+		t.Fatalf("gave up although the CLI has the message: %v", err)
+	}
+	s.Interrupt("1")
+	if !cli.interrupted {
+		t.Error("the agent goes on")
+	}
+}

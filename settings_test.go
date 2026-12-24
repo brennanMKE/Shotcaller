@@ -178,6 +178,9 @@ func TestBrokenSettings(t *testing.T) {
 	if _, err := k.Get(s.settings.secret("earshot")); err == nil {
 		t.Error("the token stayed in the keychain")
 	}
+	if data, _ := os.ReadFile(path + ".bak"); string(data) != "{broken" {
+		t.Errorf("no copy of the file: %q", data)
+	}
 	os.WriteFile(path, []byte("{}"), 0o600)
 	if v, err := save(t, s, object{"history": object{"on": true}}); err != nil || v.Problem != "" || !v.History.On {
 		t.Errorf("got %+v, %v", v, err)

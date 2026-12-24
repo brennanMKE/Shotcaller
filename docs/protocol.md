@@ -34,7 +34,7 @@ A runner on another computer gets its key by pairing:
 
 What the text allows: anyone who reads it can pair a runner of their own, until it is used or expires. The app then shows a runner that the owner does not know, and the owner's own attempt fails. Such a runner gets nothing until a request is sent to one of its agents, and it can be removed.
 
-- A code works once, for 5 minutes, and a new one replaces the one before. After 5 wrong codes the open code stops working.
+- A code works once, for 5 minutes, and a new one replaces the one before. After 5 wrong codes from one address, that address is refused until the next code. Others are not, so a stranger can't stop the owner from pairing.
 - A runner is told only that a code did not work, not why.
 - The app chooses the final name, so that no two runners have the same one.
 - Removing a runner deletes its key's hash and closes its connection. Its open requests fail.
@@ -52,7 +52,7 @@ Each is one JSON text message with a `type`. Receivers ignore fields they don't 
 | `step` | runner | `run_id`, `text` | One short line of progress. May be lost. |
 | `finish` | runner | `run_id`, `status`, `spoken`, `full`, `error`, `reason`, `usage` | Once the run is `completed`, `interrupted` or `failed`. `reason` is explained below. |
 | `finish_ack` | app | `run_id` | A person has the result, or does not need it, so the runner can forget it. It can come days after `finish`. |
-| `interrupt` | app | `run_id` | Stop this run. Runs waiting in the same conversation stop too. |
+| `interrupt` | app | `run_id` | Stop this run. Others waiting in the same conversation go on. The app also sends it after `hello` for each id that it does not know. |
 | `approval` | runner | `run_id`, `approval_id`, `host` | The agent wants to reach a host that is not on its list. Only for agents with `"network": "ask"`. |
 | `decision` | app | `run_id`, `approval_id`, `allow` | A person clicked. It holds for that host until the run ends. |
 | `ping` | both | | Every 15 seconds. After 45 seconds without a message the connection counts as lost. |

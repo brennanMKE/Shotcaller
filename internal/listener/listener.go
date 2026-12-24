@@ -220,6 +220,9 @@ func (l *Listener) start(socket net.Listener) {
 	done := make(chan struct{})
 	l.stop = func() { cancel(); <-done }
 	address := l.settings.hostPort()
+	if socket != nil {
+		l.report(true, "") // now, because the owner may ask for a code at once
+	}
 	go func() {
 		defer close(done)
 		for ctx.Err() == nil {
@@ -257,7 +260,7 @@ func (l *Listener) serve(ctx context.Context, socket net.Listener) error {
 		ErrorLog:     log.New(io.Discard, "", 0),                               // strangers must not fill the log
 	}
 	defer context.AfterFunc(ctx, func() { server.Close() })()
-	return server.ServeTLS(socket, "", "")
+	return server.ServeTLS(&limited{Listener: socket, open: map[string]int{}}, "", "")
 }
 
 // Status says what the listener is doing.

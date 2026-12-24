@@ -73,6 +73,8 @@ This does not replace the sandbox, and it has limits:
 - The CLI's own web search and page reading run at the provider for some CLIs, and are not filtered.
 - Git over SSH does not work, because only web connections can be allowed. Use HTTPS.
 
+An agent without work for 30 minutes is ended, along with programs it left running. The next request goes on with the same conversation.
+
 Anyone who can speak to the app can make these agents act, so choose workspaces with that in mind.
 
 ## Let runners connect
