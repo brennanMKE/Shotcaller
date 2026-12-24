@@ -258,7 +258,7 @@ func (r *Runner) connect(ctx context.Context, app App) error {
 
 	computer, _ := os.Hostname()
 	hello := protocol.Message{Type: protocol.Hello, Version: protocol.Version, Runner: r.cfg.Name,
-		Computer: protocol.Clip(computer, protocol.MaxName), Build: protocol.Clip(version.String(), protocol.MaxName),
+		Computer: protocol.Clip(computer, protocol.MaxName), Build: protocol.Clip(version.Version, protocol.MaxName),
 		OS: goruntime.GOOS + "/" + goruntime.GOARCH, CLIs: r.clis}
 	for _, a := range r.cfg.Agents {
 		hello.Agents = append(hello.Agents, protocol.Agent{Name: a.Name, CLI: a.CLI, Model: a.Model})

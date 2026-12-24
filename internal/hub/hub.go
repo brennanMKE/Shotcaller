@@ -149,6 +149,16 @@ func (h *Hub) Problem(id string) string {
 	return h.problems[id]
 }
 
+// Name returns the name of the runner with an id, or else the id.
+func (h *Hub) Name(id string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r := h.runners[id]; r != nil {
+		return r.info.Name
+	}
+	return id
+}
+
 // find returns a runner by id. The local runner's name works too. The names of
 // others don't, so that a name can't send a request to the wrong computer. The
 // caller holds h.mu.

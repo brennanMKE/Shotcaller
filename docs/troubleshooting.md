@@ -1,0 +1,34 @@
+# When something doesn't work
+
+**Settings > Check this computer > Run check** tests the microphone, sound and both servers, and says which failed.
+
+## Microphone
+
+- **"Could not use the microphone":** allow it for Shotcaller in the system's settings. On a Mac: System Settings > Privacy & Security > Microphone. Then open Shotcaller again.
+- **It hears nothing:** choose the microphone in Settings, and look at its level in the system's sound settings.
+- **It sends before you have finished:** choose a longer pause in Settings.
+- **It reacts to the room:** choose **Only while I hold a button**.
+
+## It answers itself
+
+Choose **Always on, with speakers**, which ignores the microphone while the app speaks. **With a headset** is only for headphones, because speakers would be heard.
+
+## Speech servers
+
+Select **Test** beside the server in Settings.
+
+- **It can't be reached:** open `http://<address>/ui/` in a browser on the same computer. Check that the server runs, and that it listens on an address this computer can reach, not only on `127.0.0.1` of the other one.
+- **The token is refused:** each server has tokens of its own. Paste it again without spaces.
+- **The address is refused:** only private and Tailscale addresses are allowed.
+
+## Agents
+
+- **"No agent is set up":** add one in Settings.
+- **The CLI is not installed or not signed in:** run `claude`, `codex` or `opencode` once in a terminal and sign in. Shotcaller uses that sign-in.
+- **"This computer has no sandbox":** on Ubuntu, install `bubblewrap`. On Windows, use [a runner on another computer](runner.md).
+- **A runner is offline:** see [Agents on other computers](runner.md).
+- **The first answer is slow:** the CLI starts with the first request. OpenCode can take most of a minute.
+
+## The window is gone
+
+Closing it leaves the app running. Choose **Show Shotcaller** in the menu bar or tray, or open the app again. On a Linux desktop without a tray, closing the window ends the app.

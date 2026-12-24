@@ -3,7 +3,39 @@ const fakes = globalThis.fakes = {
   chimes: 0, spoken: [], runs: {}, sound: null, onBlock: null, heard: [],
   agents: {problem: "", settings: "runner.json", runners: [{name: "This computer", os: "test", clis: [], online: true,
     agents: [{name: "Elliot", cli: "claude", model: "haiku"}, {name: "Mina", cli: "codex"}]}]},
+  settings: {earshot: {urls: ["http://127.0.0.1:1"], token_file: "", token_in: "keychain"}, mouthpiece: {urls: [], token_file: "", token_in: ""},
+    microphone: "", language: "", voice: "female", listening: "hands-free", output: "speakers", pause_ms: 1200, progress: true, shortcut: false, notify: false,
+    history: {on: true, days: 0}, setup_done: false, keychain: true, file: "config.json", problem: ""},
+  local: {runner: "This computer", agents: [{name: "Elliot", cli: "claude", workspace: "/w"}], file: "runner.json", problem: ""},
+  conversations: [{id: "c1", runner: "This computer", agent: "Elliot", title: "An old question", turns: 2, started: 1, updated: 2}],
+  state: null, calls: [], broken: {},
   handlers: {
+    Settings: () => structuredClone(fakes.settings),
+    SaveSettings: (c) => {
+      if (fakes.broken.SaveSettings) throw new Error(fakes.broken.SaveSettings);
+      const {earshot, mouthpiece, ...rest} = c;
+      Object.assign(fakes.settings, rest);
+      if (earshot?.token) fakes.settings.earshot.token_in = "keychain";
+      if (earshot?.urls) fakes.settings.earshot.urls = earshot.urls;
+      fakes.calls.push(["SaveSettings", c]);
+      return structuredClone(fakes.settings);
+    },
+    TestServer: (name, c) => { if (!c.urls.length) throw new Error(`${name} has no address`); },
+    LocalAgents: () => structuredClone(fakes.local),
+    SaveAgent: (name, agent) => { fakes.local.agents = [...fakes.local.agents.filter((a) => a.name !== name), agent]; return structuredClone(fakes.local); },
+    RemoveAgent: (name) => { fakes.local.agents = fakes.local.agents.filter((a) => a.name !== name); return structuredClone(fakes.local); },
+    Version: () => "1.2.3",
+    Shortcut: () => "Control+Space",
+    SetShortcut: () => { throw new Error("another app has that shortcut"); },
+    SetNotifications: () => {}, Notify: (...a) => { fakes.calls.push(["Notify", ...a]); },
+    SetState: (s) => { fakes.state = s; },
+    LastConversation: () => ({...fakes.conversations[0], items: [{id: "t1", request: "An old question", status: "completed", spoken: "Old.", full: "An **old** answer"}, {id: "t2", request: "And another", status: "interrupted"}]}),
+    Conversations: (query) => fakes.conversations.filter((c) => c.title.toLowerCase().includes(query.toLowerCase())),
+    Conversation: () => fakes.handlers.LastConversation(),
+    ContinueConversation: (id) => { fakes.calls.push(["Continue", id]); },
+    NewConversation: (...a) => { fakes.calls.push(["New", ...a]); },
+    DeleteConversation: (id) => { fakes.conversations = fakes.conversations.filter((c) => c.id !== id); },
+    DeleteHistory: () => { fakes.conversations = []; },
     Startup: () => ({os: "test", autoCheck: false, problem: ""}),
     Agents: () => fakes.agents,
     Ask: (id, runner, agent, text) => new Promise((resolve, reject) => { fakes.runs[text] = {id, runner, agent, resolve, reject}; }),

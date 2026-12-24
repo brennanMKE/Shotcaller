@@ -45,13 +45,30 @@ type Settings struct {
 	Address string `json:"address"` // one address of this computer
 	Port    int    `json:"port"`
 	// Every listens on every interface, now and later ones too. Address is
-	// then empty.
+	// then the one that runners are told, or empty for the best one.
 	Every bool `json:"every"`
 }
 
 func (s Settings) on() bool { return s.Every || s.Address != "" }
 
-func (s Settings) hostPort() string { return net.JoinHostPort(s.Address, strconv.Itoa(s.Port)) }
+func (s Settings) hostPort() string {
+	if s.Every {
+		return net.JoinHostPort("", strconv.Itoa(s.Port))
+	}
+	return net.JoinHostPort(s.Address, strconv.Itoa(s.Port))
+}
+
+// host is the address that runners are told.
+func (s Status) host() string {
+	if s.Every && !s.has(s.Address) {
+		return best(s.Addresses)
+	}
+	return s.Address
+}
+
+func (s Status) has(address string) bool {
+	return slices.ContainsFunc(s.Addresses, func(a Address) bool { return a.Address == address })
+}
 
 // check completes the settings, or says what is wrong with them.
 func (s *Settings) check() error {
@@ -61,10 +78,6 @@ func (s *Settings) check() error {
 	if s.Port < 0 || s.Port > 65535 {
 		return ErrPort
 	}
-	if s.Every {
-		s.Address = ""
-		return nil
-	}
 	if s.Address == "" {
 		return nil
 	}
@@ -73,6 +86,10 @@ func (s *Settings) check() error {
 		return ErrAddress
 	}
 	if a = a.Unmap(); a.IsUnspecified() {
+		if s.Every {
+			s.Address = ""
+			return nil
+		}
 		return ErrEvery
 	}
 	s.Address = a.String()
@@ -252,7 +269,7 @@ func (l *Listener) Status() Status {
 	if s.Port == 0 {
 		s.Port = DefaultPort
 	}
-	if s.Listening && s.Address != "" && !slices.ContainsFunc(addresses, func(a Address) bool { return a.Address == s.Address }) {
+	if s.Listening && !s.Every && !s.has(s.Address) {
 		s.Problem = "this computer does not have the address " + s.Address + " now"
 	}
 	return s
@@ -264,11 +281,9 @@ func (l *Listener) Invite(code string) (pairing.Invite, error) {
 	if !s.Listening {
 		return pairing.Invite{}, ErrOff
 	}
-	host := s.Address
-	if s.Every {
-		if host = best(s.Addresses); host == "" {
-			return pairing.Invite{}, ErrNetwork
-		}
+	host := s.host()
+	if host == "" {
+		return pairing.Invite{}, ErrNetwork
 	}
 	return pairing.Invite{Address: net.JoinHostPort(host, strconv.Itoa(s.Port)), Code: code, Fingerprint: pairing.Fingerprint(l.cert)}, nil
 }

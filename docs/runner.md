@@ -8,7 +8,7 @@ A runner lets the app use the agents on another computer. It connects to the app
 
 1. In the app, choose the address where runners can connect. See [Let runners connect](#let-runners-connect).
 2. On the other computer, install at least one agent CLI (Claude Code, Codex or OpenCode) and sign in to it as the user who will run the runner. On Linux, install `bubblewrap` too.
-3. Put the runner there. With Go: `go build -o ~/.local/bin/shotcaller-runner ./cmd/shotcaller-runner` in a copy of this repository. On a Mac you can instead copy it out of `Shotcaller.app/Contents/MacOS/`. Keep it in a place that stays.
+3. Put the runner there. On Ubuntu, the app's `.deb` includes it. With Go: `go build -o ~/.local/bin/shotcaller-runner ./cmd/shotcaller-runner` in a copy of this repository. On a Mac you can instead copy it out of `Shotcaller.app/Contents/MacOS/`. Keep it in a place that stays.
 4. In the app, make a pairing text. It works once, for 5 minutes. On the other computer, run `shotcaller-runner pair --name mini`, and paste it. Do not put it in the command itself.
 5. Name the agents in the file that `pair` prints. See [Agents](#agents).
 6. `shotcaller-runner doctor`, and then `shotcaller-runner install`.

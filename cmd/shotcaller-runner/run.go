@@ -63,7 +63,7 @@ func (f folder) run(ctx context.Context, asService bool) error {
 		log.SetOutput(file)
 	}
 	log.SetFlags(log.LstdFlags)
-	log.Print("runner ", version.String(), " started")
+	log.Print("runner ", version.Version, " started")
 	for ctx.Err() == nil {
 		if err := f.runPaired(ctx); err != nil {
 			log.Print("stopped: ", err) // main also says so, but a service's output is lost

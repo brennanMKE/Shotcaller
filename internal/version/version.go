@@ -1,12 +1,14 @@
-// Package version says which build this is.
+// Package version holds Shotcaller's version. The app, the runner and the
+// packaging scripts all take it from the VERSION file here.
 package version
 
-import "runtime/debug"
+import (
+	_ "embed"
+	"strings"
+)
 
-// String is the version Go recorded: a tag, or a commit's date and hash.
-func String() string {
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		return info.Main.Version
-	}
-	return "development"
-}
+//go:embed VERSION
+var file string
+
+// Version is three numbers, such as 0.1.0.
+var Version = strings.TrimSpace(file)

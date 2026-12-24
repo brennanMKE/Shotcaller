@@ -131,8 +131,8 @@ func command(ctx context.Context, args []string, sys system) error {
 		return f.doctor(ctx, sys)
 	case "install", "restart", "remove":
 		return f.manage(name, sys)
-	case "version":
-		fmt.Fprintln(sys.out, version.String())
+	case "version", "--version":
+		fmt.Fprintln(sys.out, "shotcaller-runner", version.Version)
 		return nil
 	case "help", "-h", "--help":
 		fmt.Fprintln(sys.out, usage)
@@ -156,7 +156,7 @@ func (f folder) pair(ctx context.Context, name string, sys system) error {
 	computer, _ := os.Hostname()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	c, err := pairing.Pair(ctx, invite, pairing.About{Name: name, Computer: computer, OS: runtime.GOOS + "/" + runtime.GOARCH, Build: version.String()})
+	c, err := pairing.Pair(ctx, invite, pairing.About{Name: name, Computer: computer, OS: runtime.GOOS + "/" + runtime.GOARCH, Build: version.Version})
 	if err != nil {
 		return err
 	}
@@ -229,7 +229,7 @@ func (f folder) showStatus(sys system) error {
 	say := func(name, format string, args ...any) {
 		fmt.Fprintf(sys.out, "%-12s%s\n", name+":", fmt.Sprintf(format, args...))
 	}
-	say("Version", "%s", version.String())
+	say("Version", "%s", version.Version)
 	say("Folder", "%s", f)
 	c, err := f.credentials()
 	if err != nil {

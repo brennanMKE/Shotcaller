@@ -19,14 +19,16 @@ import (
 // agents is the app's side of running agents: the hub, and the runner that
 // comes with the app.
 type agents struct {
-	hub          *hub.Hub
-	remote       *remote // nil if it could not start; remoteErr says why
-	remoteErr    error
-	conversation string
-	settings     string // the local runner's settings file
-	server       *http.Server
-	stop         context.CancelFunc
-	stopped      chan struct{}
+	hub       *hub.Hub
+	remote    *remote // nil if it could not start; remoteErr says why
+	remoteErr error
+	settings  string // the local runner's settings file
+	server    *http.Server
+	runner    *local.Runner
+
+	running sync.Mutex // held while the runner starts or stops
+	closed  bool
+	stop    func() // stops the runner and waits
 
 	mu      sync.Mutex
 	problem string
@@ -37,7 +39,7 @@ type agents struct {
 // emit sends the page any other event.
 func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onStep func(id, text string), emit func(event string, data any)) (*agents, error) {
 	key := rand.Text() // for this launch
-	a := &agents{conversation: rand.Text(), settings: filepath.Join(dir, "runner.json"), stopped: make(chan struct{})}
+	a := &agents{settings: filepath.Join(dir, "runner.json")}
 	changed := func() {
 		if a.online() {
 			a.setProblem("")
@@ -45,7 +47,7 @@ func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onSt
 		onChange()
 	}
 	options := hub.Options{Key: key, OnChange: changed, OnAccept: onAccept, OnStep: onStep,
-		File: filepath.Join(dir, "requests.json"), OnWaiting: func() { emit("waiting", nil) }}
+		File: filepath.Join(dir, "requests.json"), OnWaiting: func() { emit("waiting", a.hub.Waiting()) }}
 	paired, err := pairing.Open(filepath.Join(dir, "runners.json"))
 	if err == nil {
 		options.Identify, options.OnHello = paired.Identify, noteHello(paired)
@@ -66,17 +68,36 @@ func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onSt
 	a.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = a.server.Serve(socket) }()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	a.stop = cancel
-	r := &local.Runner{Bin: bin,
+	a.runner = &local.Runner{Bin: bin,
 		Launch: runner.Launch{URL: "ws://" + socket.Addr().String() + protocol.Path, Key: key,
 			Config: a.settings, State: filepath.Join(dir, "runner"), Hide: hide},
 		OnProblem: func(p string) { a.setProblem(p); onChange() }}
-	go func() { defer close(a.stopped); r.Run(ctx) }()
+	a.run()
 	if a.remote != nil {
 		a.remote.listener.Start()
 	}
 	return a, nil
+}
+
+func (a *agents) run() {
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	a.stop = func() { cancel(); <-stopped }
+	go func() { defer close(stopped); a.runner.Run(ctx) }()
+}
+
+// restart makes the runner read its settings again. What its
+// agents are doing ends, and requests that they have not begun are sent again.
+func (a *agents) restart(hide []string) {
+	a.running.Lock()
+	defer a.running.Unlock()
+	if a.closed || a.runner == nil {
+		return
+	}
+	a.stop()
+	a.setProblem("")
+	a.runner.Launch.Hide = hide
+	a.run()
 }
 
 // online says whether the local runner is.
@@ -115,7 +136,9 @@ func (a *agents) close() {
 	if a.remote != nil {
 		a.remote.listener.Close()
 	}
+	a.running.Lock()
+	defer a.running.Unlock()
+	a.closed = true
 	a.stop()
-	<-a.stopped
 	_ = a.server.Close()
 }

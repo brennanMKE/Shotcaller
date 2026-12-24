@@ -86,6 +86,10 @@ func TestOneAddress(t *testing.T) {
 	}
 	res.Body.Close()
 
+	if got := l.Status().hostPort(); got != net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) {
+		t.Errorf("listens on %q", got)
+	}
+
 	// Another fingerprint, and the usual rules for certificates.
 	if _, err := pairing.Client(strings.Repeat("A", 43)).Get(url); !errors.Is(err, pairing.ErrCertificate) {
 		t.Errorf("wrong certificate: got %v", err)
@@ -101,9 +105,10 @@ func TestOneAddress(t *testing.T) {
 			t.Errorf("unencrypted: got %d %q", res.StatusCode, body)
 		}
 	}
-	// This computer's other addresses don't answer.
+	// This computer's other addresses don't answer. Only the loopback ones are
+	// tried: macOS can ask before a program uses the local network.
 	for _, a := range Addresses() {
-		if a.Address == "127.0.0.1" {
+		if a.Address == "127.0.0.1" || a.Kind != Loopback {
 			continue
 		}
 		c, err := net.DialTimeout("tcp", net.JoinHostPort(a.Address, strconv.Itoa(port)), time.Second)
@@ -145,7 +150,6 @@ func TestRefusedSettings(t *testing.T) {
 		"every IPv6":    {Address: "::", Port: port},
 		"mapped":        {Address: "::ffff:0.0.0.0", Port: port},
 		"a name":        {Address: "localhost", Port: port},
-		"not ours":      {Address: "192.0.2.1", Port: port},
 		"bad port":      {Address: "127.0.0.1", Port: 70000},
 		"a port in use": {Address: "127.0.0.1", Port: busy.Addr().(*net.TCPAddr).Port},
 	} {
@@ -204,5 +208,26 @@ func TestKind(t *testing.T) {
 	}
 	if got := best([]Address{{Address: "a", Kind: Tailnet}, {Address: "b", Kind: Loopback}}); got != "a" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// Every interface, without really opening the port there: on macOS that can
+// make the firewall ask.
+func TestEveryInterface(t *testing.T) {
+	list := []Address{{Address: "100.64.0.5", Kind: Tailnet}, {Address: "192.168.1.2", Kind: Private}, {Address: "127.0.0.1", Kind: Loopback}}
+	for address, want := range map[string]string{"": "100.64.0.5", "192.168.1.2": "192.168.1.2", "192.0.2.1": "100.64.0.5", "0.0.0.0": "100.64.0.5"} {
+		s := Settings{Address: address, Every: true}
+		if err := s.check(); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.hostPort(); got != ":47800" {
+			t.Errorf("%q: listens on %q", address, got)
+		}
+		if got := (Status{Settings: s, Addresses: list}).host(); got != want {
+			t.Errorf("%q: runners are told %q", address, got)
+		}
+	}
+	if got := (Status{Settings: Settings{Every: true}, Addresses: list[2:]}).host(); got != "" {
+		t.Errorf("without a network: got %q", got)
 	}
 }
