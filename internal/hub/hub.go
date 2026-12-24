@@ -363,6 +363,7 @@ func (h *Hub) arrive(link *protocol.Link, id, name string, hello protocol.Messag
 	}
 	if r.link != nil {
 		r.link.Close()
+		h.dropApprovals(func(a Approval) bool { return a.Runner == id }) // the runner has refused them
 	}
 	if r.timer != nil {
 		r.timer.Stop()

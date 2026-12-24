@@ -27,4 +27,5 @@ const Replace = Object.fromEntries([
     ["export async function chime(", "export const chime = async () => { globalThis.fakes.chimes++; };\nasync function realChime("],
   ]),
 ]);
+Replace[resolve("probe_ui.go")] = resolve("scripts/ui/probe.go.txt");
 writeFileSync(join(dir, "overlay.json"), JSON.stringify({Replace}));

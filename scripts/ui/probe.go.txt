@@ -1,0 +1,18 @@
+package main
+
+import (
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// Part of the app only in scripts/test-ui.sh. Asks a page that takes too long
+// what it waits for. Timers in the page stop behind a locked screen.
+func init() {
+	go func() {
+		for {
+			time.Sleep(20 * time.Second)
+			application.Get().Event.Emit("probe", nil)
+		}
+	}()
+}

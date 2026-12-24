@@ -2,8 +2,9 @@
 // stops them.
 {
   const results = [];
+  const stalls = []; // what the page waited for, whenever Go had to ask
   let now = ""; // what is being done, in case it never ends
-  const save = (complete) => RealCall.ByName("main.Service.SaveCheck", JSON.stringify({complete, now, results}), complete);
+  const save = (complete) => RealCall.ByName("main.Service.SaveCheck", JSON.stringify({complete, now, results, stalls}), complete);
   // Lets the page finish everything that is ready.
   let asked = 0, waitingFor = "";
   const settle = async () => {
@@ -15,10 +16,8 @@
   };
   // Go asks a page that takes too long what it waits for.
   Events.On("probe", () => {
-    const step = now;
-    now = `${step} [waits for ${waitingFor || "something else"}; now ${new Date().toISOString()}, ${document.visibilityState}]`;
+    stalls.push(`${now}: waits for ${waitingFor || "something else"}; now ${new Date().toISOString()}, ${document.visibilityState}`);
     save(false);
-    now = step;
   });
   const text = (id) => $(id).textContent;
   const visible = (id) => !$(id).hidden && $(id).getClientRects().length > 0;
@@ -149,7 +148,19 @@
       await send("Yes, allow it.");
       equal([visible("approvals"), fakes.approvals.length], [true, 1], "words don't allow it");
       fakes.runs["Yes, allow it."].resolve({spoken: "Fine.", full: "Fine."}); await settle(); await finish();
-      [...document.querySelectorAll("#approvals button")].find((b) => b.textContent.startsWith("Allow")).click(); await settle();
+      const allow = async () => { [...document.querySelectorAll("#approvals button")].find((b) => b.textContent.startsWith("Allow")).click(); await settle(); };
+      const time = performance.now(), before = fakes.calls.length;
+      performance.now = () => time;
+      fakes.approvals = [{id: "a0", agent: "Elliot", runnerName: "Attic", host: "first.example"}, ...fakes.approvals];
+      await showApprovals(); await settle(); await finish(); await allow();
+      equal(fakes.calls.length, before, "a click just after the list moved");
+      performance.now = () => time + 1000;
+      await allow(); await allow();
+      equal(fakes.calls.filter((c) => c[0] === "Decide"), [["Decide", "a0", true]], "a double click");
+      delete performance.now;
+      performance.now = ((real) => () => real.call(performance) + 2000)(performance.now);
+      await allow();
+      delete performance.now;
       equal([fakes.calls.filter((c) => c[0] === "Decide").at(-1), visible("approvals")], [["Decide", "a1", true], false], "allowed");
       fakes.chimes = 0;
     },

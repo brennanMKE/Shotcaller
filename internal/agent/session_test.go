@@ -163,3 +163,47 @@ func TestStopOnTheWay(t *testing.T) {
 		}
 	}
 }
+
+// late is a CLI that takes a while to take a message.
+type late struct {
+	slow
+	delay   time.Duration
+	stopped chan struct{}
+	sent    chan string
+}
+
+func (l *late) Send(_ context.Context, t runtime.Turn) (runtime.Delivery, error) {
+	l.sent <- t.ID
+	time.Sleep(l.delay)
+	return runtime.Started, nil
+}
+func (l *late) Interrupt(context.Context) error { l.end(); return nil }
+func (l *late) Stop(context.Context) error      { l.stopped <- struct{}{}; return nil }
+
+// The time that a message takes does not count against the turn, and never ends
+// the process under the next one.
+func TestInterruptAfterSlowSend(t *testing.T) {
+	s := New(Config{}, "", Events{Start: func(string) error { return nil }, End: func(string, Result) {}}, func(string) {})
+	s.patience = 100 * time.Millisecond
+	cli := &late{delay: 500 * time.Millisecond, stopped: make(chan struct{}, 1), sent: make(chan string, 9)}
+	p := &process{Runtime: cli, joined: map[string]string{}, gone: make(chan struct{})}
+	cli.end = func() { s.end(p, "1", Result{Status: runtime.StatusInterrupted}) }
+	s.proc = p
+	go s.Send(context.Background(), "1", "one")
+	<-cli.sent
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		s.mu.Lock()
+		p.held = append(p.held, runtime.Turn{ID: "2", Text: "two"})
+		s.mu.Unlock()
+	}()
+	time.Sleep(50 * time.Millisecond)
+	s.Interrupt("1")
+	select {
+	case <-cli.stopped:
+		s.mu.Lock()
+		t.Errorf("process stopped although turn 1 ended on the first ask; running now: %v", p.turns)
+		s.mu.Unlock()
+	default:
+	}
+}

@@ -220,19 +220,14 @@ func (s *Session) Interrupt(id string) {
 		}
 	}
 	s.mu.Unlock()
-	for limit := time.Now().Add(s.patience); ; {
-		running, err := s.interrupt(p, id)
-		if !running {
+	for limit := (time.Time{}); ; {
+		last := !limit.IsZero() && time.Now().After(limit)
+		running, err := s.interrupt(p, id, last)
+		if !running || last {
 			return
 		}
-		if time.Now().After(limit) {
-			s.mu.Lock()
-			p.resting = true
-			s.mu.Unlock()
-			ctx, cancel := context.WithTimeout(context.Background(), stopWait)
-			defer cancel()
-			_ = p.Stop(ctx)
-			return
+		if limit.IsZero() { // the first try may have waited for a message
+			limit = time.Now().Add(s.patience)
 		}
 		wait := 2 * time.Second // it needs a moment
 		if err != nil {
@@ -246,9 +241,9 @@ func (s *Session) Interrupt(id string) {
 	}
 }
 
-// interrupt asks once. It reports false if the turn is over. No other turn can
-// start meanwhile, so it never stops the wrong one.
-func (s *Session) interrupt(p *process, id string) (running bool, err error) {
+// interrupt asks once, or ends the process. It reports false if the turn is over.
+// No other turn can start meanwhile, so it never stops the wrong one.
+func (s *Session) interrupt(p *process, id string, end bool) (running bool, err error) {
 	p.control.Lock()
 	defer p.control.Unlock()
 	s.mu.Lock()
@@ -257,9 +252,17 @@ func (s *Session) interrupt(p *process, id string) (running bool, err error) {
 		running = running || t == id
 	}
 	running = running && !s.stopped
+	if running && end {
+		p.resting = true
+	}
 	s.mu.Unlock()
 	if !running {
 		return false, nil
+	}
+	if end {
+		ctx, cancel := context.WithTimeout(context.Background(), stopWait)
+		defer cancel()
+		return true, p.Stop(ctx)
 	}
 	return true, p.interrupt()
 }

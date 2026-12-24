@@ -500,3 +500,18 @@ func TestInterruptBeforeAsk(t *testing.T) {
 		t.Errorf("got %+v", g)
 	}
 }
+
+// The runner refuses its open questions when it loses the connection.
+func TestApprovalEndsWithConnection(t *testing.T) {
+	h, url := setup(t, Options{})
+	old := connect(t, h, url)
+	ask(h, "1")
+	old.want(protocol.Run, "1")
+	old.send(protocol.Message{Type: protocol.Approval, RunID: "1", ApprovalID: "x", Host: "github.com"})
+	eventually(t, "question", func() bool { return len(h.Approvals()) == 1 })
+	connect(t, h, url, "1") // before the app saw it go
+	eventually(t, "no question", func() bool { return len(h.Approvals()) == 0 })
+	if h.Decide("x", true) {
+		t.Error("allowed a question that nobody waits for")
+	}
+}
