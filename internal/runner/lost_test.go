@@ -275,7 +275,7 @@ func TestRunnerStopsDuringWork(t *testing.T) {
 		}
 		stop()
 		if crash { // leave the folder as a crash would have
-			if err := l.runner.journal.put(record{ID: "1", Taken: wallClock()}); err != nil {
+			if err := l.runner.journal.put(record{ID: "1", Taken: wallClock(), Started: true}); err != nil {
 				t.Fatal(err)
 			}
 			l.net.restore()
@@ -288,6 +288,48 @@ func TestRunnerStopsDuringWork(t *testing.T) {
 		if l.ran() != 1 {
 			t.Errorf("ran %d times", l.ran())
 		}
+	}
+}
+
+// A follow-up that was waiting for its turn never reached the agent, so it goes
+// to the next runner, once.
+func TestRunnerStopsWhileOneWaits(t *testing.T) {
+	for _, crash := range []bool{false, true} {
+		l := newLossy(t, time.Minute)
+		stop := l.start()
+		first := l.ask("1", l.request())
+		l.until("started", func() bool { return l.ran() == 1 })
+		second := l.ask("2", l.request())
+		l.until("waiting", func() bool {
+			l.runner.mu.Lock()
+			defer l.runner.mu.Unlock()
+			run := l.runner.runs["2"]
+			return run != nil && run.delivery == protocol.Queued
+		})
+		if crash {
+			l.net.cut()
+		}
+		stop()
+		if crash {
+			for _, r := range []record{{ID: "1", Taken: wallClock(), Started: true}, {ID: "2", Taken: wallClock()}} {
+				if err := l.runner.journal.put(r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l.net.restore()
+		}
+		l.start()
+		if r := <-first; !errors.Is(r.err, hub.ErrUnknown) {
+			t.Errorf("crash %v, running: got %v", crash, r.err)
+		}
+		l.finish()
+		if r := <-second; r.err != nil || r.Full == "" {
+			t.Errorf("crash %v, waiting: got %+v, %v", crash, r, r.err)
+		}
+		if l.ran() != 2 { // once each
+			t.Errorf("crash %v: ran %d times", crash, l.ran())
+		}
+		l.until("confirmed", func() bool { all, _ := l.open(); return all == 0 })
 	}
 }
 

@@ -59,18 +59,19 @@ A `steered` run joined the one before it. It finishes with that run's status and
 
 ## Repeats and lost connections
 
-The runner notes every run on disk before it starts it, and keeps each result there until the app confirms it. It never writes the text of a request to disk. With this, a run never executes twice:
+The runner notes every run on disk when it takes it and again just before the agent gets it, and keeps each result there until the app confirms it. It never writes the text of a request to disk. With this, a run never executes twice:
 
 - A `run` with an id the runner already has does nothing, except that its `accepted` or `finish` is sent again. An id that is over gets a `finish` with reason `unknown`.
 - After connecting again, the runner lists its open runs in `hello.runs` and sends every `accepted` and `finish` that was not confirmed.
 - A repeated `finish` is confirmed again and otherwise ignored.
-- The app sends a run again only if the runner does not list it, never accepted it, and someone is still waiting for it.
+- The app sends a run again only if the runner does not list it, never accepted it, and someone is still waiting for it; or if the runner says `not_started`.
 
-`reason` says more about a `failed` run. An older app that ignores it shows an ordinary failure, so it needs no new protocol version.
+`reason` says more about a `failed` run. An older app that ignores the reasons shows an ordinary failure, so they need no new protocol version.
 
 | `reason` | Meaning |
 |---|---|
 | `unknown` | The runner stopped or restarted during the run, or no longer has the answer. The work may be done, partly done or not begun. The app never sends it again: a person decides |
+| `not_started` | The runner or the agent's program stopped before the agent got the run, for example while it was `queued`. It is safe to send again. The app does so, at most twice, if someone is still waiting; the confirmation makes the runner forget the id first |
 
 The app comes to the same conclusion by itself if the runner had accepted a run and no longer lists it.
 

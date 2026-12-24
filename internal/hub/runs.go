@@ -19,6 +19,9 @@ import (
 // dismisses. Runners keep an answer for less.
 const forget = 30 * 24 * time.Hour
 
+// sends is how often a run may go to its runner while its agent never gets it.
+const sends = 3
+
 // Error is an error that a program can tell apart by its code.
 type Error struct {
 	Code    string
@@ -45,7 +48,9 @@ var (
 	// ErrUnknown means that the work may be done, partly done or not begun.
 	// Only a person can decide whether to ask again.
 	ErrUnknown = &Error{"unknown", "the runner restarted or lost this request, so it may be done, partly done or not begun"}
-	ErrClosing = &Error{"closing", "the app is closing"}
+	// ErrNotStarted means that asking again is safe.
+	ErrNotStarted = &Error{"not_started", "the runner stopped before the agent began this"}
+	ErrClosing    = &Error{"closing", "the app is closing"}
 )
 
 // Answer is a completed run's result.
@@ -61,11 +66,12 @@ type Answer struct {
 
 // States of a request that nobody waits for in Ask.
 const (
-	Working  = "working"
-	Away     = "away"     // its runner is, and may still be working
-	Answered = "answered" // has an answer
-	Failed   = "failed"
-	Unknown  = "unknown" // see ErrUnknown
+	Working    = "working"
+	Away       = "away"     // its runner is, and may still be working
+	Answered   = "answered" // has an answer
+	Failed     = "failed"
+	Unknown    = "unknown"     // see ErrUnknown
+	NotStarted = "not_started" // see ErrNotStarted
 )
 
 // Waiting is a request that outlived its Ask, because the connection was lost
@@ -78,13 +84,14 @@ type Waiting struct {
 	Asked      time.Time `json:"asked"`
 	State      string    `json:"state"`
 	Answer     *Answer   `json:"answer,omitempty"` // when answered
-	Error      string    `json:"error,omitempty"`  // when failed or unknown
+	Error      string    `json:"error,omitempty"`  // when failed, unknown or not started
 }
 
 type run struct {
 	saved
 	message     protocol.Message // without text once nobody waits
 	accepted    bool
+	sent        int
 	interrupted bool
 	done        chan outcome      // Ask waits for it; nil when nobody does
 	result      *protocol.Message // that nobody waited for, until it is dismissed
@@ -184,7 +191,7 @@ func (h *Hub) Ask(ctx context.Context, id, runner, agent, conversation, text str
 	}
 	// The wall clock goes on while the computer sleeps.
 	asked := time.Now().Round(0)
-	h.runs[id] = &run{saved: saved{ID: id, Runner: of, RunnerName: to.info.Name, Agent: agent, Asked: asked}, message: m, done: done}
+	h.runs[id] = &run{saved: saved{ID: id, Runner: of, RunnerName: to.info.Name, Agent: agent, Asked: asked}, message: m, sent: 1, done: done}
 	h.save()
 	_ = to.link.Send(m)
 	h.mu.Unlock()
@@ -207,6 +214,8 @@ func (h *Hub) Ask(ctx context.Context, id, runner, agent, conversation, text str
 			return Answer{}, ErrInterrupted
 		case o.result.Reason == protocol.Unknown:
 			return Answer{}, ErrUnknown
+		case o.result.Reason == protocol.NotStarted:
+			return Answer{}, ErrNotStarted
 		}
 		return Answer{}, &Error{ErrFailed.Code, ErrFailed.Message + ": " + o.result.Error}
 	}
@@ -253,6 +262,8 @@ func (h *Hub) Waiting() []Waiting {
 			w.Answer = &answer
 		case r.result.Reason == protocol.Unknown:
 			w.State, w.Error = Unknown, r.result.Error
+		case r.result.Reason == protocol.NotStarted:
+			w.State, w.Error = NotStarted, r.result.Error
 		default:
 			w.State, w.Error = Failed, r.result.Error
 		}
@@ -373,6 +384,17 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 			step = m.Text
 		}
 	case protocol.Finish:
+		if r != nil && r.done != nil && m.Reason == protocol.NotStarted && !r.interrupted && r.sent < sends {
+			// The confirmation makes the runner forget the id first.
+			_ = link.Send(protocol.Message{Type: protocol.FinishAck, RunID: m.RunID})
+			r.accepted = false
+			r.sent++
+			_ = link.Send(r.message)
+			break
+		}
+		if r != nil && r.interrupted && m.Reason == protocol.NotStarted {
+			m = protocol.Message{Status: protocol.Interrupted, RunID: m.RunID}
+		}
 		// A run that is not open was settled before.
 		if r == nil || h.finish(r, m) {
 			_ = link.Send(protocol.Message{Type: protocol.FinishAck, RunID: m.RunID})

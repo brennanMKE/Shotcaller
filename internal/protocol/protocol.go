@@ -56,9 +56,11 @@ const (
 	Failed      = "failed"
 )
 
-// Unknown is the reason of a failed run that may have done part of its work, or
-// all of it. An older app shows it as any other failure.
-const Unknown = "unknown"
+// Reasons of a failed run. An older app shows both as any other failure.
+const (
+	Unknown    = "unknown"     // it may have done part of its work, or all of it
+	NotStarted = "not_started" // the agent never got it, so it can be sent again
+)
 
 // Agent is what a runner tells the app about one of its agents.
 type Agent struct {
@@ -106,7 +108,7 @@ type Message struct {
 	Spoken string `json:"spoken,omitempty"`
 	Full   string `json:"full,omitempty"`
 	Error  string `json:"error,omitempty"`
-	Reason string `json:"reason,omitempty"` // Unknown, or empty
+	Reason string `json:"reason,omitempty"` // Unknown, NotStarted or empty
 	Usage  *Usage `json:"usage,omitempty"`
 }
 

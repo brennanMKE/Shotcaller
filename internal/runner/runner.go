@@ -102,8 +102,8 @@ func New(cfg Config, stateDir string, hide []string) (*Runner, error) {
 	return r, nil
 }
 
-// recall takes up the runs of the runner before this one. A run without a result
-// was cut short, and nobody can say how far it got.
+// recall takes up the runs of the runner before this one. Nobody can say how
+// far one without a result got, unless its agent never had it.
 func (r *Runner) recall() error {
 	var err error
 	if r.journal, err = openJournal(filepath.Join(r.stateDir, "runs")); err != nil {
@@ -112,7 +112,7 @@ func (r *Runner) recall() error {
 	for _, old := range r.journal.open() {
 		if old.Result == nil {
 			next := *old
-			next.Ended, next.Result = wallClock(), unknown(old.ID, "the runner restarted before this was done, and part of it may have been done")
+			next.Ended, next.Result = wallClock(), cutShort(old.ID, old.Started)
 			if err := r.journal.put(next); err != nil {
 				return err
 			}
@@ -123,6 +123,18 @@ func (r *Runner) recall() error {
 	}
 	r.trim()
 	return nil
+}
+
+// cutShort is the result of a run that the runner's end stopped.
+func cutShort(id string, started bool) *protocol.Message {
+	if started {
+		return unknown(id, "the runner stopped before this was done, and part of it may have been done")
+	}
+	return notStarted(id, "the runner stopped before the agent began this")
+}
+
+func notStarted(id, why string) *protocol.Message {
+	return &protocol.Message{Type: protocol.Finish, RunID: id, Status: protocol.Failed, Reason: protocol.NotStarted, Error: why}
 }
 
 func unknown(id, why string) *protocol.Message {
@@ -297,8 +309,6 @@ func (r *Runner) take(m protocol.Message) {
 		refuse(&protocol.Message{Type: protocol.Finish, RunID: m.RunID, Status: protocol.Failed, Error: "this computer has too many requests"})
 		return
 	}
-	// On disk first: after a crash, a run that may have started must not start
-	// again.
 	if err := r.journal.put(record{ID: m.RunID, Taken: wallClock()}); err != nil {
 		log.Print("could not note a request: ", err)
 		refuse(&protocol.Message{Type: protocol.Finish, RunID: m.RunID, Status: protocol.Failed, Error: "the runner can't write to its folder, so it did not start"})
@@ -350,7 +360,7 @@ func (r *Runner) talk(c conversation) (*talk, error) {
 	t.session = agent.New(agent.Config{
 		CLI: a.CLI, Bin: a.bin, Env: a.env, Model: a.Model, Effort: a.Effort, Workspace: a.Workspace, Access: a.Access,
 		Instructions: a.Instructions, Hide: r.hide, Unsandboxed: r.cfg.AllowUnsandboxed,
-	}, r.saved[c.String()], agent.Events{Step: r.step, End: r.end}, func(id string) { r.save(c, id) })
+	}, r.saved[c.String()], agent.Events{Start: r.begin, Step: r.step, End: r.end}, func(id string) { r.save(c, id) })
 	r.conversations[c] = t
 	r.working.Go(func() {
 		for run := range t.inbox {
@@ -383,6 +393,24 @@ func (r *Runner) start(t *talk, run *run) {
 		run.delivery = delivery.String()
 		r.report(r.link, run)
 	}
+}
+
+// begin notes on disk that the agent is about to get a run. After that, even a
+// crash can't make it start again.
+func (r *Runner) begin(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run, old := r.runs[id], r.journal.records[id]
+	if r.closed || run == nil || run.result != nil || old == nil {
+		return errors.New("the request is over")
+	}
+	next := *old
+	next.Started = true
+	if err := r.journal.put(next); err != nil {
+		log.Print("could not note a request: ", err)
+		return errors.New("the runner can't write to its folder, so it did not start")
+	}
+	return nil
 }
 
 func (r *Runner) interrupt(id string) {
@@ -425,14 +453,21 @@ func (r *Runner) finish(id string, result agent.Result) {
 	if u := result.Usage; u != nil {
 		m.Usage = &protocol.Usage{InputTokens: u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens, OutputTokens: u.OutputTokens, CostUSD: u.CostUSD}
 	}
-	if r.closed && !run.stopped && result.Status != runtime.StatusCompleted {
-		m = *unknown(id, "the runner was stopped before this was done, and part of it may have been done")
-	}
-	run.result = &m
 	next := record{ID: id, Taken: wallClock(), Ended: wallClock(), Result: &m}
 	if old := r.journal.records[id]; old != nil {
-		next.Taken = old.Taken
+		next.Taken, next.Started = old.Taken, old.Started
 	}
+	switch {
+	case result.Status == runtime.StatusCompleted:
+	case run.stopped && result.Unsent:
+		m.Status, m.Error = protocol.Interrupted, ""
+	case run.stopped:
+	case result.Unsent:
+		m = *notStarted(id, result.Err)
+	case r.closed:
+		m = *cutShort(id, next.Started)
+	}
+	run.result = &m
 	if err := r.journal.put(next); err != nil {
 		log.Print("could not save an answer, so it is lost if the runner restarts: ", err)
 	}
@@ -443,10 +478,15 @@ func (r *Runner) finish(id string, result agent.Result) {
 func (r *Runner) confirm(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if run := r.runs[id]; run == nil || run.result == nil {
+	run := r.runs[id]
+	if run == nil || run.result == nil {
 		return
 	}
+	again := run.result.Reason == protocol.NotStarted
 	r.forget(id)
+	if again {
+		r.journal.remove(id)
+	}
 }
 
 // save keeps a conversation's session id for the next start of the runner.

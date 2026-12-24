@@ -461,3 +461,30 @@ func TestLateAnswer(t *testing.T) {
 		}
 	}
 }
+
+// A run whose agent never got it is sent again, but not for ever, and not after
+// a person stopped it.
+func TestNotStarted(t *testing.T) {
+	h, url := setup(t, Options{})
+	r := connect(t, h, url)
+	no := func(id string) {
+		r.send(protocol.Message{Type: protocol.Finish, RunID: id, Status: protocol.Failed, Reason: protocol.NotStarted})
+		r.want(protocol.FinishAck, id)
+	}
+	got := ask(h, "1")
+	for range sends {
+		r.want(protocol.Run, "1")
+		no("1")
+	}
+	if g := wait(t, got); !errors.Is(g.err, ErrNotStarted) {
+		t.Errorf("got %+v", g)
+	}
+	got = ask(h, "2")
+	r.want(protocol.Run, "2")
+	h.Interrupt("2")
+	r.want(protocol.Interrupt, "2")
+	no("2")
+	if g := wait(t, got); !errors.Is(g.err, ErrInterrupted) {
+		t.Errorf("got %+v", g)
+	}
+}

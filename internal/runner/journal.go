@@ -32,10 +32,12 @@ type journal struct {
 }
 
 type record struct {
-	ID     string            `json:"id"`
-	Taken  time.Time         `json:"taken"`
-	Result *protocol.Message `json:"result,omitempty"`
-	Ended  time.Time         `json:"ended,omitzero"`
+	ID    string    `json:"id"`
+	Taken time.Time `json:"taken"`
+	// Started is written just before the agent gets the request.
+	Started bool              `json:"started,omitempty"`
+	Result  *protocol.Message `json:"result,omitempty"`
+	Ended   time.Time         `json:"ended,omitzero"`
 	// Over means that the app confirmed the result, or that it was dropped.
 	Over bool `json:"over,omitempty"`
 }
@@ -85,6 +87,14 @@ func (j *journal) put(r record) error {
 	}
 	j.records[r.ID] = &r
 	return nil
+}
+
+// remove forgets a run that never started, so that it can be sent again.
+func (j *journal) remove(id string) {
+	if err := os.Remove(j.path(id)); err != nil {
+		log.Print("could not forget a request: ", err)
+	}
+	delete(j.records, id)
 }
 
 // over drops a run's result and keeps its id.

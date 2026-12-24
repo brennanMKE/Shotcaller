@@ -44,13 +44,18 @@ type Result struct {
 	Full   string
 	Err    string
 	Usage  *usage.Usage
+	// Unsent means that the CLI never got the message.
+	Unsent bool
 }
 
 // Events receives what happens in a turn. The calls can come from several
 // goroutines at once.
 type Events struct {
-	Step func(id, text string)
-	End  func(id string, r Result) // once for every turn that Send accepted
+	// Start comes just before the CLI gets a message. If it fails, the CLI
+	// does not get it.
+	Start func(id string) error
+	Step  func(id, text string)
+	End   func(id string, r Result) // once for every turn that Send accepted
 }
 
 // Session is one conversation. Its process starts with the first turn, and
@@ -117,9 +122,7 @@ func (s *Session) Send(ctx context.Context, id, text string) (runtime.Delivery, 
 	p.turns = append(p.turns, id) // first, because it can end before Send returns
 	s.mu.Unlock()
 
-	p.control.Lock()
-	delivery, err := p.Send(ctx, runtime.Turn{ID: id, Text: text})
-	p.control.Unlock()
+	delivery, err := s.pass(ctx, p, runtime.Turn{ID: id, Text: text})
 	s.mu.Lock()
 	switch {
 	case err != nil:
@@ -136,6 +139,16 @@ func (s *Session) Send(ctx context.Context, id, text string) (runtime.Delivery, 
 	}
 	s.mu.Unlock()
 	return delivery, err
+}
+
+// pass gives the CLI a message.
+func (s *Session) pass(ctx context.Context, p *process, turn runtime.Turn) (runtime.Delivery, error) {
+	p.control.Lock()
+	defer p.control.Unlock()
+	if err := s.events.Start(turn.ID); err != nil {
+		return 0, err
+	}
+	return p.Send(ctx, turn)
 }
 
 func (p *process) remove(id string) bool {
@@ -157,10 +170,7 @@ func (s *Session) next(p *process) {
 	p.held = p.held[1:]
 	p.turns = append(p.turns, turn.ID)
 	go func() { // the caller may be reading the events that Send waits for
-		p.control.Lock()
-		_, err := p.Send(context.Background(), turn)
-		p.control.Unlock()
-		if err != nil {
+		if _, err := s.pass(context.Background(), p, turn); err != nil {
 			s.end(p, turn.ID, Result{Status: runtime.StatusFailed, Err: clean(err.Error())})
 		}
 	}()
@@ -243,9 +253,7 @@ func (s *Session) follow(p *process) {
 	if s.proc == p {
 		s.proc = nil
 	}
-	for _, t := range p.held {
-		p.turns = append(p.turns, t.ID)
-	}
+	held := p.held
 	p.held = nil
 	left := append([]string(nil), p.turns...)
 	resume := s.resume
@@ -253,6 +261,9 @@ func (s *Session) follow(p *process) {
 	s.save(resume)
 	for _, id := range left {
 		s.end(p, id, Result{Status: runtime.StatusFailed, Err: clean("the agent stopped unexpectedly: " + exit)})
+	}
+	for _, t := range held {
+		s.events.End(t.ID, Result{Status: runtime.StatusFailed, Err: "the agent stopped before it began this", Unsent: true})
 	}
 	os.RemoveAll(p.state)
 }
