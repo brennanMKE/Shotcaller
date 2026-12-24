@@ -20,6 +20,11 @@
     save(false);
   });
   const text = (id) => $(id).textContent;
+  // Moves the page's clock on by a second, for clicks that have to wait.
+  let ahead = 0;
+  const clock = performance.now.bind(performance);
+  performance.now = () => clock() + ahead;
+  const later = () => { ahead += 1000; };
   const visible = (id) => !$(id).hidden && $(id).getClientRects().length > 0;
   const equal = (got, want, what) => {
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
@@ -136,6 +141,9 @@
       equal([document.querySelector("#waiting strong").textContent, fakes.spoken.at(-1)], ["done", "An earlier answer is ready on the screen."], "answered");
       await finish();
       document.querySelector("#waiting button").click(); await settle();
+      equal(fakes.waiting.length, 1, "a click just after Stop became Dismiss");
+      later();
+      document.querySelector("#waiting button").click(); await settle();
       equal([visible("waiting"), fakes.waiting, $("stop").disabled], [false, [], true], "dismissed");
       fakes.chimes = 0;
     },
@@ -149,18 +157,16 @@
       equal([visible("approvals"), fakes.approvals.length], [true, 1], "words don't allow it");
       fakes.runs["Yes, allow it."].resolve({spoken: "Fine.", full: "Fine."}); await settle(); await finish();
       const allow = async () => { [...document.querySelectorAll("#approvals button")].find((b) => b.textContent.startsWith("Allow")).click(); await settle(); };
-      const time = performance.now(), before = fakes.calls.length;
-      performance.now = () => time;
+      const decided = () => fakes.calls.filter((c) => c[0] === "Decide");
+      const running = performance.now, stopped = running();
+      performance.now = () => stopped + ahead; // however slow this computer is
       fakes.approvals = [{id: "a0", agent: "Elliot", runnerName: "Attic", host: "first.example"}, ...fakes.approvals];
       await showApprovals(); await settle(); await finish(); await allow();
-      equal(fakes.calls.length, before, "a click just after the list moved");
-      performance.now = () => time + 1000;
-      await allow(); await allow();
-      equal(fakes.calls.filter((c) => c[0] === "Decide"), [["Decide", "a0", true]], "a double click");
-      delete performance.now;
-      performance.now = ((real) => () => real.call(performance) + 2000)(performance.now);
-      await allow();
-      delete performance.now;
+      equal(decided(), [], "a click just after the list moved");
+      later(); await allow(); await allow();
+      equal(decided(), [["Decide", "a0", true]], "a double click");
+      later(); await allow();
+      performance.now = running;
       equal([fakes.calls.filter((c) => c[0] === "Decide").at(-1), visible("approvals")], [["Decide", "a1", true], false], "allowed");
       fakes.chimes = 0;
     },
@@ -295,6 +301,21 @@
       equal(text("listen"), "Talk now", "without a pointer");
       $("listen").click(); await settle();
       await choose("mode", "speakers");
+    },
+    "allowing the microphone while it is in use": async () => {
+      await click("listen");
+      $("allow").click(); await settle();
+      equal([text("listen"), Boolean(fakes.onBlock)], ["Stop listening", true], "still on");
+      await click("listen");
+      equal([text("listen"), fakes.onBlock], ["Start listening", null], "off");
+    },
+    "an agent that is gone": async () => {
+      const {runners} = fakes.agents;
+      await choose("agent", JSON.stringify(["local", "Mina"]));
+      fakes.agents.runners = [{...runners[0], agents: runners[0].agents.filter((a) => a.name !== "Mina")}]; await showAgents();
+      equal([$("agent").selectedOptions[0].textContent, $("send").disabled, chosen().agent], ["Mina (no longer set up)", true, "Mina"], "not another one");
+      fakes.agents.runners = runners; await showAgents();
+      await choose("agent", JSON.stringify(["local", "Elliot"]));
     },
     "an agent whose computer connects later": async () => {
       const {runners} = fakes.agents;

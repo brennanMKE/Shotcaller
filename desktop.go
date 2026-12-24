@@ -41,6 +41,7 @@ type desktop struct {
 
 	mu         sync.Mutex
 	state      PageState
+	keys       sync.Mutex // one change of the shortcut at a time; never mu, which the main thread needs
 	shortcutOn bool
 	asking     sync.Mutex                         // one question about notifications at a time
 	notifier   *notifications.NotificationService // nil until it is turned on
@@ -149,8 +150,8 @@ func trayIcon(s PageState, c color.Color) []byte {
 }
 
 func (d *desktop) setShortcut(on bool) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.keys.Lock()
+	defer d.keys.Unlock()
 	if on == d.shortcutOn {
 		return nil
 	}

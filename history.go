@@ -11,6 +11,7 @@ import (
 
 	"github.com/brennanMKE/Shotcaller/internal/config"
 	"github.com/brennanMKE/Shotcaller/internal/hub"
+	"github.com/brennanMKE/Shotcaller/internal/local"
 	"github.com/brennanMKE/Shotcaller/internal/protocol"
 	"github.com/brennanMKE/Shotcaller/internal/store"
 )
@@ -93,6 +94,10 @@ func (h *history) set(key agentKey, conversation string) {
 
 // end stores what became of a request, if begin stored it.
 func (h *history) end(id string, answer hub.Answer, err error) {
+	h.result(id, answer, err, (*store.Store).End)
+}
+
+func (h *history) result(id string, answer hub.Answer, err error, put func(*store.Store, store.Turn) error) {
 	t := store.Turn{ID: id, Status: protocol.Completed, Spoken: answer.Spoken, Full: answer.Full, Usage: answer.Usage}
 	switch {
 	case errors.Is(err, hub.ErrInterrupted) || errors.Is(err, context.Canceled):
@@ -106,7 +111,7 @@ func (h *history) end(id string, answer hub.Answer, err error) {
 		t.Spoken, t.Full, t.Error = "", "", ""
 	}
 	if h.store != nil {
-		h.failed(h.store.End(t))
+		h.failed(put(h.store, t))
 	}
 }
 
@@ -131,7 +136,7 @@ func (h *history) late(list []hub.Waiting) {
 		h.noted[w.ID] = true
 		h.mu.Unlock()
 		if !known {
-			h.end(w.ID, answer, err)
+			h.result(w.ID, answer, err, (*store.Store).EndLate)
 		}
 	}
 }
@@ -245,7 +250,23 @@ func (s *Service) runnerName(runner string) string {
 	if s.agents == nil {
 		return runner
 	}
-	return s.agents.hub.Name(runner)
+	if name := s.agents.hub.Name(runner); name != runner {
+		return name
+	}
+	// It has not connected since the app was opened.
+	if runner == hub.Local {
+		if c, err := local.Settings(s.agents.settings); err == nil && c.Name != "" {
+			return c.Name
+		}
+	}
+	if s.agents.remote != nil {
+		for _, r := range s.agents.remote.paired.List() {
+			if r.ID == runner {
+				return r.Name
+			}
+		}
+	}
+	return runner
 }
 
 // DeleteConversation removes a conversation. If it was an agent's current one,

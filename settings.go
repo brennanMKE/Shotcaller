@@ -29,6 +29,7 @@ type settings struct {
 	path     string // absolute
 	keychain keychain.Keychain
 
+	saving  sync.Mutex // held until a change is in use, so they are used in order
 	mu      sync.Mutex // held during a whole change
 	config  config.Config
 	problem string // why the file could not be used
@@ -296,6 +297,8 @@ func (s *Service) Settings() Settings { return s.settings.view() }
 // SaveSettings changes the settings that are in the object, and uses them at
 // once. See change for its fields.
 func (s *Service) SaveSettings(changes json.RawMessage) (Settings, error) {
+	s.settings.saving.Lock()
+	defer s.settings.saving.Unlock()
 	before, after, err := s.settings.change(changes)
 	s.earshot.Use(s.settings.target("earshot", after.Earshot, ""))
 	s.mouthpiece.Use(s.settings.target("mouthpiece", after.Mouthpiece, after.Voice))

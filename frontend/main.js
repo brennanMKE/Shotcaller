@@ -42,6 +42,7 @@ const talk = new Conversation({
     if (took > longWork && settings.current?.notify) call("Notify", run.to.agent, run.state === "done").catch(() => {});
   },
   onAway: () => showWaiting(),
+  onUnsent: (text) => { $("text").value ||= text; },
   elsewhere: () => atWork,
 });
 
@@ -54,7 +55,14 @@ const settings = setUpSettings({
     drawGuide();
     draw();
   },
-  onAgents: () => drawGuide(),
+  onAgents: (local, saved) => {
+    // The one that was just renamed or added takes the place of one that is gone.
+    const now = chosen();
+    if (saved && ((now?.runner === "local" && now.agent === saved.before) || !everyAgent().some((a) => optionValue(a) === $("agent").value))) {
+      selectAgent({runner: "local", agent: saved.now});
+    }
+    drawGuide();
+  },
   onTest: (name, ok) => {
     works[name] = ok;
     drawGuide();
@@ -82,20 +90,20 @@ function restore(c) {
 
 const runners = setUpRunners({call});
 const drawWaiting = setUpWaiting({call, stop: (id) => call("Interrupt", id)});
-const drawApprovals = setUpApprovals({call});
-
-async function showApprovals() {
-  const fresh = await drawApprovals();
-  if (!fresh.length) return;
-  speaker.say({text: phrase($("language").value || "en", "permission"), kind: "notice", fixed: true});
-  if (settings.current?.notify) call("NotifyApproval", fresh[0].agent).catch(() => {});
-}
+const showApprovals = setUpApprovals({
+  call,
+  onFresh: ([first]) => {
+    speaker.say({text: phrase($("language").value || "en", "permission"), kind: "notice", fixed: true});
+    if (settings.current?.notify) call("NotifyApproval", first.agent).catch(() => {});
+  },
+});
 
 let atWork = []; // ids of earlier requests that may still be running
 let announced = null; // answers that were waiting and have been mentioned
 
 async function showWaiting() {
   const items = await drawWaiting(talk.active.map((r) => r.id));
+  if (!items) return;
   const ready = items.filter((w) => w.state === "answered").map((w) => w.id);
   if (announced && ready.some((id) => !announced.includes(id))) {
     speaker.say({text: phrase($("language").value || "en", "ready"), kind: "notice", fixed: true});
@@ -267,9 +275,9 @@ function drawAgents() {
   if (wanted) wanted = agentOf(wanted);
   const value = wanted && optionValue(wanted);
   if (wanted && !options.some((o) => o.value === value)) {
-    // A runner that is connected has no such agent any more.
-    if (agents.runners.some((r) => r.id === wanted.runner && r.online)) wanted = null;
-    else options.push(new Option(`${wanted.agent} (not connected)`, value));
+    // It stays chosen, so that nothing goes to another agent by itself.
+    const gone = agents.runners.some((r) => r.id === wanted.runner && r.online);
+    options.push(new Option(`${wanted.agent} (${gone ? "no longer set up" : "not connected"})`, value));
   }
   $("agent").replaceChildren(...options);
   if (wanted) $("agent").value = value;
@@ -277,8 +285,12 @@ function drawAgents() {
   return all.length;
 }
 
+let agentLoads = 0;
 async function showAgents() {
-  agents = await call("Agents");
+  const mine = ++agentLoads;
+  const next = await call("Agents");
+  if (mine !== agentLoads) return; // a later call knows more
+  agents = next;
   for (const run of talk.runs) run.to = agentOf(run.to);
   const count = drawAgents();
   const online = agents.runners.some((r) => r.online);
@@ -342,14 +354,21 @@ const listener = new Listener({
 // What an open microphone depends on.
 const listeningWith = () => [mode() === "hold", settings.current?.microphone, settings.current?.pause_ms].join();
 let listeningAs = "";
+let opening = null; // the latest openWith()
 
 async function openWith(start) {
+  const mine = opening = {};
   problem = talk.problem = "";
   listeningAs = listeningWith();
   talk.set({microphone: "waiting"});
   try {
-    if (await start()) talk.set({microphone: "on"});
+    if (!await start()) return;
+    works.microphone = true;
+    talk.set({microphone: "on"});
+    drawGuide();
   } catch (error) {
+    if (opening !== mine) return;
+    pressed = latched = false;
     talk.set({microphone: "off"});
     fail(`Could not use the microphone: ${describe(error)}`);
   }
@@ -427,7 +446,7 @@ Events.On("action", ({data}) => actions[data]?.());
 $("done").addEventListener("click", () => listener.finish());
 $("retry").addEventListener("click", () => talk.retry());
 $("discard").addEventListener("click", () => {
-  talk.forget();
+  if (!talk.hearing) talk.forget();
   listener.discard();
   if (pressed) { // the press is over too
     pressed = latched = false;
@@ -456,6 +475,7 @@ $("new").addEventListener("click", async () => {
 for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => go(b.dataset.view));
 for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => go("settings", b.dataset.open));
 $("allow").addEventListener("click", async () => {
+  if (talk.microphone !== "off") return; // that asks for it too
   await openWith(async () => {
     (await openMicrophone(() => {}, {})).stop();
     works.microphone = true;

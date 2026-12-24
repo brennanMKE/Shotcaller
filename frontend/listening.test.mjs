@@ -28,7 +28,7 @@ async function rig() {
   r.text = async (text) => { r.pending.shift()?.resolve(text); await settle(); };
   r.fail = async () => { r.pending.shift().reject(Object.assign(new Error("no"), {code: "unauthorized"})); await settle(); };
   r.retry = async () => { r.talk.retry(); await settle(); };
-  r.discard = async () => { r.talk.forget(); r.listener.discard(); r.pending = []; await settle(); };
+  r.discard = async () => { if (!r.talk.hearing) r.talk.forget(); r.listener.discard(); await settle(); };
   r.stop = async () => { r.listener.stop(); await settle(); };
   // Whether everything still works, and what was asked before.
   r.works = async (want) => {
@@ -69,8 +69,8 @@ test("a failure, more words, stop, and try again", async () => {
 });
 test("a failure, more words, discard", async () => {
   const r = await rig();
-  await r.speak(); await r.quiet(); await r.fail(); await r.speak(); await r.discard();
-  assert.equal(r.talk.unheard, null);
+  await r.speak(); await r.quiet(); await r.fail(); await r.speak(); await r.discard(); r.pending = [];
+  assert.equal(r.talk.unheard, false);
   await r.works([]);
 });
 test("a failure, then only noise, and try again", async () => {
@@ -98,4 +98,33 @@ test("stopping in the middle of a sentence", async () => {
   const r = await rig();
   await r.speak(); await r.quiet(); await r.text("Half and"); await r.speak(); await r.stop();
   await r.works([]);
+});
+test("discarding the next words keeps the turn that was sent", async () => {
+  const r = await rig();
+  await r.speak(); r.listener.finish(); await r.speak(); await r.quiet(); await r.discard(); await r.text("One."); await r.text("Two."); await r.quiet(3);
+  await r.works(["One."]);
+});
+test("a failure after discarding the next words", async () => {
+  const r = await rig();
+  await r.speak(); r.listener.finish(); await r.speak(); await r.discard(); await r.fail(); await r.retry(); await r.text("One.");
+  await r.works(["One."]);
+});
+test("a failure, stop, and new words", async () => {
+  const r = await rig();
+  await r.speak(); await r.quiet(); await r.fail(); await r.stop(); await r.listener.start();
+  await r.speak(); await r.quiet(); await r.text("Two."); await r.quiet();
+  assert.equal(r.talk.unheard, true);
+  await r.retry(); await r.text("One.");
+  await r.works(["Two.", "One."]);
+});
+test("two held turns fail", async () => {
+  const r = await rig();
+  for (let i = 0; i < 2; i++) { await r.listener.press(); await r.speak(); r.listener.release(); await settle(); await r.fail(); }
+  await r.retry(); await r.text("One."); assert.equal(r.talk.unheard, true); await r.retry(); await r.text("Two.");
+  await r.works(["One.", "Two."]);
+});
+test("the microphone is lost while a button is held", async () => {
+  const r = await rig();
+  await r.listener.press(); await r.speak(); await r.stop(); await r.text("One.");
+  await r.works(["One."]);
 });

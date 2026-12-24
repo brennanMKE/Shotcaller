@@ -217,6 +217,24 @@ test("names choose the agent", async () => {
   assert.deepEqual([r.selected.agent, r.played.at(-1), r.talk.runs.length], ["Mina", "You are now talking to Mina.", 2]);
 });
 
+test("a question which agent was meant outlives other commands, and says what was not sent", async () => {
+  const two = ["desk", "attic"].map((runner) => ({runner, agent: "Elliot", online: true}));
+  const r = rig(undefined, two);
+  await say(r, "Elliot, fix the login bug."); await say(r, "Be quiet.");
+  assert.equal(r.talk.choice?.text, "fix the login bug.");
+  await say(r, "Run the tests.");
+  assert.deepEqual([r.talk.choice, r.talk.problem.includes("fix the login bug."), r.talk.runs.length], [null, true, 1]);
+});
+
+test("words without an agent are given back", async () => {
+  const r = rig(undefined, [undefined]);
+  r.talk.agents = () => [];
+  let kept = "";
+  r.talk.onUnsent = (text) => { kept = text; };
+  await say(r, "Run the tests.");
+  assert.deepEqual([kept, r.talk.runs.length], ["Run the tests.", 0]);
+});
+
 test("the same name on two computers waits for a choice", async () => {
   const two = [{runner: "desk", agent: "Elliot"}, {runner: "attic", agent: "Elliot"}];
   const r = rig(undefined, two);
@@ -274,13 +292,16 @@ test("turns are handled in order, and a failed one is reported", async () => {
   assert.deepEqual(r.talk.runs.map((x) => x.text), ["First", "Second"]);
   await say(r, failure("Earshot is busy", "busy"));
   assert.deepEqual([r.talk.problem, r.talk.finishing], ["Earshot is busy", 0]);
+  await say(r, "And more");
+  assert.deepEqual([r.talk.problem, r.talk.unheard, r.talk.runs.at(-1).text], ["Earshot is busy", true, "And more"], "it still waits");
+  r.talk.forget();
   let tries = 0;
   const flaky = () => r.talk.turn(async () => { if (!tries++) throw failure("Earshot is busy", "busy"); return "Third"; });
   await flaky();
   await r.talk.retry();
-  assert.deepEqual([r.talk.problem, r.talk.unheard, r.talk.runs.at(-1).text], ["", null, "Third"]);
+  assert.deepEqual([r.talk.problem, r.talk.unheard, r.talk.runs.at(-1).text], ["", false, "Third"]);
   tries = 0; await flaky(); r.talk.forget();
-  assert.deepEqual([r.talk.problem, r.talk.retry(), r.talk.runs.length], ["", undefined, 3]);
+  assert.deepEqual([r.talk.problem, r.talk.retry(), r.talk.runs.length], ["", undefined, 4]);
 });
 
 test("a late answer is shown and not read out", async () => {
@@ -322,10 +343,10 @@ test("a noise keeps the turn that waits to be tried again", async () => {
   let works = false;
   await r.talk.turn(async () => { if (!works) throw failure("Earshot is busy", "busy"); return "Hello"; });
   await r.talk.turn(async () => { throw failure("nothing", "no_speech"); });
-  assert.deepEqual([r.talk.problem, Boolean(r.talk.unheard)], ["Earshot is busy", true]);
+  assert.deepEqual([r.talk.problem, r.talk.unheard], ["Earshot is busy", true]);
   works = true;
   await r.talk.retry();
-  assert.deepEqual([r.talk.runs.at(-1).text, r.talk.problem, r.talk.unheard], ["Hello", "", null]);
+  assert.deepEqual([r.talk.runs.at(-1).text, r.talk.problem, r.talk.unheard], ["Hello", "", false]);
 });
 
 test("deleted answers are not said again", async () => {

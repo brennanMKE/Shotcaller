@@ -217,7 +217,17 @@ func TestLateAnswerIsStored(t *testing.T) {
 	if err != nil || c == nil || c.ID != first || c.Runner != "Mac" || len(c.Items) != 2 {
 		t.Fatalf("got %+v, %v", c, err)
 	}
-	if turn := c.Items[1]; turn.Status != protocol.Completed || turn.Full != "late" || turn.Error != "" {
+	// The runner repeats the answer after a restart, when history may be off.
+	s.history.noted = nil
+	if err := s.history.use(config.History{}); err != nil {
+		t.Fatal(err)
+	}
+	s.history.late(late[1:2])
+	after, err := s.CurrentConversation(hub.Local, "Elliot")
+	if err != nil || after.Updated != c.Updated {
+		t.Errorf("got %+v, %v", after, err)
+	}
+	if turn := after.Items[1]; turn.Status != protocol.Completed || turn.Full != "late" || turn.Error != "" {
 		t.Errorf("got %+v", turn)
 	}
 }

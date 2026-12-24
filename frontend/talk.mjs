@@ -43,9 +43,17 @@ export class Listener {
     this.#hand(ear, () => ear.controller.finish());
   }
 
-  // Forgets what was said, also what failed, and goes on listening.
+  // Forgets what is being said, and what failed before it, and goes on listening.
+  // Turns that were ended by hand are still sent.
   discard() {
-    if (this.ear) this.#forget(this.ear);
+    const {ear} = this;
+    if (ear?.waiting.length) {
+      ear.retired = true;
+      ear.controller.ignore(true);
+      this.ear = null; // the next sound gets a new one
+    } else if (ear) {
+      this.#forget(ear);
+    }
     if (this.blocks) { // while a button is held
       this.blocks = null;
       this.#close();
@@ -65,14 +73,17 @@ export class Listener {
       speaking: false, ended: 0,
       failed: false, // everything waits until a piece is tried again
       held: false, // it failed, and there has been no turn since
+      retired: false, // only the turns that were handed out still count
+      lost: false, // sound was refused, because too much was waiting
       waiting: [], // promises of turns that were handed out before their text
     };
     // A turn goes to the promise that waits longest, so each arrives once and in order.
-    const turn = (text, lost) => {
-      ear.held = false;
+    const turn = (text, incomplete) => {
+      const lost = incomplete && new Error("Earshot was too slow, and a part of what you said was lost. Please say it again.");
+      ear.held = ear.lost = false;
       const waiting = ear.waiting.shift();
       if (waiting) return lost ? waiting.reject(lost) : waiting.resolve(text);
-      if (text || lost) this.onTurn(async () => { if (lost) throw lost; return text; }, ear.ended);
+      if (!ear.retired && (text || lost)) this.onTurn(async () => { if (lost) throw lost; return text; }, ear.ended);
     };
     ear.controller = new TurnController({
       sampleRate, short: silence, long: silence + thinking, segmenter: {pause}, queue: this.queue,
@@ -87,20 +98,20 @@ export class Listener {
         ear.ended = this.now() - pause * 1000;
       },
       onPartial: (text) => {
-        if (!ear.waiting.length) this.onPartial(text);
+        if (this.ear === ear && !ear.waiting.length) this.onPartial(text);
         this.#tell(ear);
       },
-      onTurn: (text, {incomplete} = {}) =>
-        turn(text, incomplete && new Error("Earshot was too slow, and a part of what you said was lost. Please say it again.")),
+      onTurn: (text, {incomplete} = {}) => turn(text, incomplete),
+      onFull: (full) => { ear.lost ||= full; },
       onEmpty: () => {
-        turn("");
+        turn("", ear.lost);
         this.#tell(ear);
       },
       onError: (error) => {
         ear.failed = ear.held = true;
         const waiting = ear.waiting.splice(0);
         for (const {reject} of waiting) reject(error);
-        if (!waiting.length) this.#hand(ear, () => { for (const {reject} of ear.waiting.splice(0)) reject(error); });
+        if (!waiting.length && !ear.retired) this.#hand(ear, () => { for (const {reject} of ear.waiting.splice(0)) reject(error); });
       },
     });
     return ear;
@@ -115,7 +126,7 @@ export class Listener {
   // when the turn is asked for again, what failed is tried again.
   #hand(ear, begin) {
     let act = begin;
-    this.onTurn(() => new Promise((resolve, reject) => {
+    const text = () => new Promise((resolve, reject) => {
       const waiting = {resolve, reject}, now = act;
       act = () => this.#retry(ear);
       ear.waiting.push(waiting);
@@ -123,7 +134,9 @@ export class Listener {
       if (ear.controller.open || !ear.waiting.includes(waiting)) return;
       ear.waiting.splice(ear.waiting.indexOf(waiting), 1);
       resolve(""); // it was discarded, or has arrived already
-    }), ear.ended);
+    });
+    text.gone = () => !ear.held;
+    this.onTurn(text, ear.ended);
   }
 
   #tell(ear) {
@@ -162,6 +175,7 @@ export class Listener {
   // Stops listening. A turn that only waited for more is complete; half a
   // sentence is forgotten.
   stop() {
+    if (this.blocks) return void this.release(); // a button is held
     const {ear} = this;
     this.#close();
     if (ear?.controller.open) {

@@ -13,13 +13,14 @@ export const sameAgent = (a, b) => a?.runner === b?.runner && a?.agent === b?.ag
 export class Conversation {
   // ask(run) gives a promise of {spoken, full}; interrupt(id) stops a run.
   // onEnd(run, milliseconds) follows every run that was not stopped.
+  // onUnsent(text) follows a request that no agent could get.
   // onAway(run) follows one whose runner stayed away; elsewhere() gives the ids
   // of such runs that may still be at work.
   // agents() lists {runner, agent, online}, and selected() is one of them.
-  constructor({speaker, ask, interrupt, agents = () => [], selected = () => null, select = () => {}, chime = () => {}, onChange = () => {}, onEnd = () => {}, onAway = () => {}, elsewhere = () => [],
+  constructor({speaker, ask, interrupt, agents = () => [], selected = () => null, select = () => {}, chime = () => {}, onChange = () => {}, onEnd = () => {}, onAway = () => {}, onUnsent = () => {}, elsewhere = () => [],
     options = {progress: true}, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id),
     now = () => performance.now(), newID = () => crypto.randomUUID()}) {
-    Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, onEnd, onAway, elsewhere, options, setTimer, clearTimer, now, newID});
+    Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, onEnd, onAway, onUnsent, elsewhere, options, setTimer, clearTimer, now, newID});
     this.microphone = "off"; // off, waiting, on
     this.hearing = false; // or "speaking", "transcribing", "waiting" for more
     this.partial = ""; // the words so far of who is speaking
@@ -30,8 +31,19 @@ export class Conversation {
     this.silenced = false; // whether the last answer was cut
     this.choice = null; // {agents, text}: which agent is a request for?
     this.problem = "";
-    this.unheard = null; // a turn that could not be transcribed: transcribe() again
+    this.failures = []; // {transcribe, message} of turns that could not be transcribed, oldest first
     this.doubted = ""; // words that may be the app's own voice, or the person's
+  }
+
+  // Whether a turn can be transcribed again.
+  get unheard() { return this.failures.some((f) => !f.transcribe.gone?.()); }
+
+  // Forgets failed turns whose sound is gone, or has become part of another.
+  #prune() {
+    const gone = this.failures.filter((f) => f.transcribe.gone?.());
+    if (!gone.length) return;
+    this.failures = this.failures.filter((f) => !gone.includes(f));
+    if (gone.some((f) => f.message === this.problem)) this.problem = this.failures.at(-1)?.message ?? "";
   }
 
   get active() { return this.runs.filter((r) => r.state === "working" || r.state === "stopping"); }
@@ -68,6 +80,7 @@ export class Conversation {
     if (on && !before) this.speaker.pause();
     if (!on) {
       this.partial = "";
+      this.#prune();
       this.#rest();
     }
     this.onChange();
@@ -78,13 +91,13 @@ export class Conversation {
     if (!this.hearing && !this.finishing) this.speaker.resume();
   }
 
-  // Takes what someone said. transcribe() gives a promise of the text. start is
-  // when they stopped speaking.
+  // Takes what someone said. transcribe() gives a promise of the text, and is
+  // called again to try a failed turn again, unless transcribe.gone() says that
+  // there is nothing left to try. start is when they stopped speaking.
   turn(transcribe, start = this.now()) {
     this.hearing = false;
     this.partial = "";
     this.finishing++;
-    const before = this.unheard && this.problem;
     this.problem = this.doubted = "";
     this.speaker.pause();
     this.onChange();
@@ -98,7 +111,6 @@ export class Conversation {
         if (heard && !command(heard) && this.speaker.cut && isEcho(heard, this.speaker.recent.at(-1) ?? "")) {
           this.doubted = heard;
         } else if (heard) {
-          this.unheard = null;
           const cut = this.speaker.dropCut();
           if (cut?.kind === "answer") this.silenced = true;
           this.say(heard, {spoken: true, heard: this.now() - start});
@@ -106,10 +118,11 @@ export class Conversation {
       } catch (error) {
         if (error?.cause?.code !== "no_speech") {
           this.problem = error?.message || String(error);
-          this.unheard = transcribe;
+          this.failures.push({transcribe, message: this.problem});
         }
       }
-      if (this.unheard && !this.problem) this.problem = before; // it was only a noise
+      this.#prune();
+      this.problem ||= this.failures.at(-1)?.message ?? ""; // it still waits
       this.finishing--;
       if (!this.hearing) this.partial = "";
       this.#rest();
@@ -117,15 +130,15 @@ export class Conversation {
     });
   }
 
-  // Transcribes the last failed turn again, or forgets it.
+  // Transcribes the oldest failed turn again, or forgets all of them.
   retry() {
-    const again = this.unheard;
-    this.unheard = null;
-    if (again) return this.turn(again);
+    this.#prune();
+    const again = this.failures.shift();
+    if (again) return this.turn(again.transcribe);
   }
 
   forget() {
-    this.set({unheard: null, problem: ""});
+    this.set({failures: [], problem: ""});
   }
 
   // Sends words that seemed to be the app's own.
@@ -138,11 +151,11 @@ export class Conversation {
   // Does what a person said or typed: a command, or a request to an agent.
   say(text, {spoken = false, heard = 0} = {}) {
     this.problem = this.doubted = "";
-    this.choice = null;
     const tell = (key, name) => this.speaker.say({text: phrase(language(text), key, name), kind: "notice"});
     switch (command(text)) {
       case "stop agent": {
         const running = this.active.length + this.stoppable.length > 0;
+        this.choice = null;
         this.stopSpeaking();
         this.stopAgents();
         if (spoken) tell(running ? "stopped" : "nothing");
@@ -154,6 +167,10 @@ export class Conversation {
         if (!this.last) return tell("noAnswer");
         return this.sayAgain();
     }
+    // The question which agent was meant is over, without an answer.
+    const unsent = this.choice?.text;
+    this.choice = null;
+    if (unsent) this.problem = `Not sent, because no agent was chosen: “${unsent}”`;
     const known = this.agents().map((a) => ({...a, name: a.agent}));
     const {to, ask, text: request} = route(text, known);
     if (ask) {
@@ -167,7 +184,10 @@ export class Conversation {
       return this.onChange();
     }
     const target = to ?? this.selected();
-    if (!target) return this.set({problem: "There is no agent to ask."});
+    if (!target) {
+      this.onUnsent(request);
+      return this.set({problem: "There is no agent to ask."});
+    }
     this.request(request, {runner: target.runner, agent: target.agent}, heard);
   }
 

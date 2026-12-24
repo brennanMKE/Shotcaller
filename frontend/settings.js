@@ -75,12 +75,12 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
             element("input", {id: `${name}-token`, type: "password", autocomplete: "off"}),
             button("Use a file…", async () => {
               const file = await call("ChooseTokenFile");
-              if (file && await save({[name]: {token_file: file}})) test(name);
+              if (file && await sure("Use this file?") && await save({[name]: {token_file: file}})) test(name);
             }))),
         element("p", {id: `${name}-saved`, className: "hint"}),
         element("p", {id: `${name}-status`}),
         element("div", {className: "row"}, button("Test", () => test(name)), element("button", {textContent: "Save"}),
-          Object.assign(button("Remove token", () => save({[name]: {token: "", token_file: ""}})), {id: `${name}-remove`})));
+          Object.assign(button("Remove token", async () => { if (await sure("Remove the token?")) save({[name]: {token: "", token_file: ""}}); }), {id: `${name}-remove`})));
       $(`${name}-status`).setAttribute("role", "status");
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -157,7 +157,7 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     }
   });
 
-  function useAgents(next) {
+  function useAgents(next, saved) {
     local = next;
     $("local-agents").replaceChildren(...local.agents.map((a) => element("li", {},
       element("div", {className: "about"}, a.name, element("small", {className: "hint", textContent: `${a.cli || "claude"}${a.model ? ` ${a.model}` : ""} in ${a.workspace}`})),
@@ -166,10 +166,13 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
         if (await confirm(`Remove ${a.name}? Its folder stays as it is.${warning()}`, "Remove")) change("RemoveAgent", a.name);
       }, `Remove ${a.name}`))));
     report("agents-status", local.problem, "error");
-    onAgents(local);
+    onAgents(local, saved);
   }
 
   const warning = () => local && busy(local.runner) ? " Requests that are running on this computer will stop." : "";
+
+  // The runner starts again when a token file changes, to hide it from agents.
+  const sure = async (question) => !warning() || confirm(question + warning(), "Continue");
 
   function edit(agent) {
     editing = agent?.name ?? "";
@@ -188,7 +191,7 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     try {
       const next = await call(method, ...args);
       report(status, "");
-      useAgents(next);
+      useAgents(next, method === "SaveAgent" ? {before: args[0], now: args[1].name} : undefined);
       return true;
     } catch (error) {
       report(status, describe(error), "error");

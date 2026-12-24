@@ -258,7 +258,15 @@ func setCurrent(tx *sql.Tx, runner, agent, conversation string) error {
 
 // End stores the result of a turn: its ID, Status, Spoken, Full, Error and
 // Usage. Nothing happens if the turn has been deleted.
-func (s *Store) End(t Turn) error {
+func (s *Store) End(t Turn) error { return s.end(t, "") }
+
+// EndLate is End for a result that can come again after a restart. The first
+// one stays.
+func (s *Store) EndLate(t Turn) error {
+	return s.end(t, ` AND status <> '`+protocol.Completed+`' AND NOT (status = '`+protocol.Failed+`' AND ?1 = status AND ?4 IN (error, ''))`)
+}
+
+func (s *Store) end(t Turn, only string) error {
 	var input, output *int64
 	var cost *float64
 	if t.Usage != nil {
@@ -266,12 +274,16 @@ func (s *Store) End(t Turn) error {
 	}
 	now := s.now().UnixMilli()
 	return s.change(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE turns SET status = ?, spoken = ?, full = ?, error = ?,
-			input_tokens = ?, output_tokens = ?, cost_usd = ?, ended = ? WHERE id = ?`,
-			t.Status, t.Spoken, t.Full, t.Error, input, output, cost, now, t.ID); err != nil {
+		done, err := tx.Exec(`UPDATE turns SET status = ?1, spoken = ?2, full = ?3, error = ?4,
+			input_tokens = ?5, output_tokens = ?6, cost_usd = ?7, ended = ?8 WHERE id = ?9`+only,
+			t.Status, t.Spoken, t.Full, t.Error, input, output, cost, now, t.ID)
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE conversations SET updated = ? WHERE id = (SELECT conversation FROM turns WHERE id = ?)`, now, t.ID)
+		if n, err := done.RowsAffected(); n == 0 || err != nil {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE conversations SET updated = ? WHERE id = (SELECT conversation FROM turns WHERE id = ?)`, now, t.ID)
 		return err
 	})
 }

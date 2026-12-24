@@ -15,6 +15,26 @@ export function button(text, onClick, label) {
   return b;
 }
 
+// Tells whether a list has stood still for a moment. A click just after it moved
+// was meant for something else. moved() is called when the list changes; what
+// moves it otherwise is noticed while it has anything in it.
+export function steady(id) {
+  let since = 0, place = "", frame = 0;
+  const moved = () => { since = performance.now(); };
+  const watch = () => {
+    const {top, left} = $(id).getBoundingClientRect();
+    if (place !== (place = `${top},${left}`)) moved();
+    frame = $(id).firstChild ? requestAnimationFrame(watch) : 0;
+  };
+  return {
+    moved() {
+      moved();
+      frame ||= requestAnimationFrame(watch);
+    },
+    ok: () => performance.now() - since >= 700,
+  };
+}
+
 // Shows a message in a status line. kind is "error", "good" or empty.
 export function report(id, text, kind = "") {
   const line = typeof id === "string" ? $(id) : id;
