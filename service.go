@@ -18,6 +18,7 @@ type Service struct {
 	agents     *agents                 // nil if they could not start; problem says why
 	earshot    *speech.Client
 	mouthpiece *speech.Client
+	desktop    *desktop // nil for a check
 	reportPath string
 	problem    string // why the settings could not be used
 }

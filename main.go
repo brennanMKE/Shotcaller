@@ -83,22 +83,32 @@ func run() error {
 		problem = err.Error()
 	}
 
+	service := &Service{
+		start:      start,
+		earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
+		mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
+		reportPath: *reportPath,
+		problem:    problem,
+	}
+	var single *application.SingleInstanceOptions
+	if *reportPath == "" {
+		// Opening the app again shows the window that was closed.
+		single = &application.SingleInstanceOptions{UniqueID: "co.sstools.Shotcaller", OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+			if service.desktop != nil {
+				service.desktop.show()
+			}
+		}}
+	}
 	app := application.New(application.Options{
-		Name:        "Shotcaller",
-		Description: "Talk to your coding agents",
-		Services: []application.Service{application.NewServiceWithOptions(&Service{
-			start:      start,
-			earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
-			mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
-			reportPath: *reportPath,
-			problem:    problem,
-		}, application.ServiceOptions{MarshalError: marshalError})},
-		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
-		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Name:           "Shotcaller",
+		Description:    "Talk to your coding agents",
+		Services:       []application.Service{application.NewServiceWithOptions(service, application.ServiceOptions{MarshalError: marshalError})},
+		SingleInstance: single,
+		Assets:         application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		// Answers are spoken without a click.
 		Windows: application.WindowsOptions{AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"}},
 	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Shotcaller",
 		Width:  640,
 		Height: 760,
@@ -118,6 +128,8 @@ func run() error {
 			log.Print("the check did not finish in ", checkLimit)
 			app.Quit()
 		})
+	} else {
+		service.desktop = newDesktop(app, window)
 	}
 	return app.Run()
 }
