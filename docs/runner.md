@@ -117,7 +117,7 @@ Start with `shotcaller-runner doctor`.
 - **The app can't be reached.** Is it open, and does its computer have the address it listens on? Check the firewall. If the address changed, use `address`.
 - **The certificate is not the app's.** Another program may answer at that address. If the app's settings folder was deleted, it has a new certificate: pair again.
 - **The app refused the key.** The runner was removed in the app. Pair again; the service notices by itself.
-- **The app and the runner do not work together.** One of them is too old. The message says which to update. After updating the runner's program, run `restart`. If you updated the app, the runner tries again within 10 minutes.
+- **The app and the runner do not work together.** One of them is too old. The message says which to update. After updating the runner's program, run `restart`. On a Mac, delete the old file before you copy the new one there: macOS can refuse a signed program that was overwritten. If you updated the app, the runner tries again within 10 minutes.
 - **A request is marked as unknown.** The runner stopped while the agent worked. Look at what was done before you ask again.
 
 To stop using a computer, remove its runner in the app, which ends its key at once. Then run `shotcaller-runner remove` there and delete the folder above.

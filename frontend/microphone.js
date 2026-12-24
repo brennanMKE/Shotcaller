@@ -11,8 +11,26 @@ export async function audioContext() {
   }
   const current = context;
   await ready;
-  if (current.state !== "running") await current.resume();
+  if (current.state !== "running") {
+    let timer;
+    const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error("The sound output does not start")), 5000); });
+    try {
+      await Promise.race([current.resume(), late]);
+    } catch (error) {
+      if (context === current) giveUp();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   return current;
+}
+
+// The next sound gets a new context. A microphone on the old one gets no
+// samples any more, so its user notices and opens it again.
+function giveUp() {
+  context.close().catch(() => {});
+  context = null;
 }
 
 // Starts capture and calls onBlock with mono samples until stop() is called.
@@ -61,7 +79,21 @@ export async function play(bytes) {
   const source = ctx.createBufferSource();
   source.buffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
   source.connect(ctx.destination);
-  const done = new Promise((resolve) => { source.onended = resolve; });
+  let watch;
+  const done = new Promise((resolve) => {
+    source.onended = resolve;
+    // The system can suspend the sound, for example when the computer sleeps or
+    // the headset is gone. Then the clip never ends.
+    let at = -1, still = 0;
+    watch = setInterval(() => {
+      still = ctx.currentTime === at ? still + 1 : 0;
+      at = ctx.currentTime;
+      if (still === 1) ctx.resume().catch(() => {});
+      if (still < 5) return;
+      if (context === ctx) giveUp();
+      resolve();
+    }, 1000);
+  }).finally(() => clearInterval(watch));
   source.start();
   return {done, stop: () => source.stop(), seconds: source.buffer.duration};
 }
