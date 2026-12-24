@@ -151,6 +151,7 @@
       equal([visible("waiting"), fakes.sound, $("stop").disabled], [true, null, false], "waits");
       fakes.waiting = [{...fakes.waiting[0], state: "answered", answer: {spoken: "Done.", full: "It is **done**."}}];
       await showWaiting(); await settle();
+      equal([text("state"), fakes.state.needs], ["Speaking", true], "needs a person");
       equal([document.querySelector("#waiting strong").textContent, fakes.spoken.at(-1)], ["done", "An earlier answer is ready on the screen."], "answered");
       await finish();
       document.querySelector("#waiting button").click(); await settle();
@@ -166,8 +167,20 @@
       equal([visible("approvals"), document.querySelector("#approvals strong").textContent, fakes.spoken.at(-1)],
         [true, "github.com", "I need your permission on the screen."], "asked");
       await finish();
+      equal([text("state"), text("status"), fakes.state.needs], ["Needs you", "Elliot waits for your permission.", true], "said in the dock");
+      document.querySelector("[data-view=settings]").click(); await settle();
+      await click("needs");
+      equal([visible("talk"), visible("needs")], [true, false], "back from Settings");
       await send("Yes, allow it.");
       equal([visible("approvals"), fakes.approvals.length], [true, 1], "words don't allow it");
+      // However long the conversation is and whatever the agent does, the button stays where it is.
+      const {runs} = talk;
+      talk.show({runner: "local", agent: "Elliot"}, Array.from({length: 30}, (_, i) => ({id: `old${i}`, request: `Request ${i}`, status: "completed", spoken: "Yes.", full: "Yes.\n\nIt is."}))); await settle();
+      const place = () => { const {top, bottom} = $("approvals-list").getBoundingClientRect(); return [top, bottom]; };
+      const before = place();
+      equal([before[0] > 0 && before[1] < innerHeight, document.documentElement.scrollHeight <= innerHeight], [true, true], "in view with a long conversation");
+      talk.set({runs}); talk.step(fakes.runs["Yes, allow it."].id, "Reading a file with a name that is much longer than the window is wide, and goes on"); await settle();
+      equal(place(), before, "a step does not move it");
       fakes.runs["Yes, allow it."].resolve({spoken: "Fine.", full: "Fine."}); await settle(); await finish();
       const allow = async () => { [...document.querySelectorAll("#approvals button")].find((b) => b.textContent.startsWith("Allow")).click(); await settle(); };
       const decided = () => fakes.calls.filter((c) => c[0] === "Decide");
@@ -184,7 +197,7 @@
       fakes.chimes = 0;
     },
     "the tray": async () => {
-      equal(fakes.state, {phase: "idle", micOn: false, speaking: false, working: false}, "idle");
+      equal(fakes.state, {phase: "idle", micOn: false, speaking: false, working: false, needs: false}, "idle");
       actions.microphone(); await settle();
       equal(fakes.state.micOn, true, "on");
       actions.microphone(); await settle();
@@ -194,18 +207,20 @@
     },
     "typed request, answer and replay": async () => {
       await send("How many tests are there?");
-      equal([text("status"), fakes.chimes, $("quiet").disabled, $("stop").disabled], ["Working…", 1, true, false], "working");
+      equal([text("state"), text("status"), fakes.chimes, visible("quiet"), visible("stop")], ["Working", "", 1, false, true], "working");
       talk.step(fakes.runs["How many tests are there?"].id, "Reading main.go");
       equal(text("status"), "Reading main.go", "step");
       await answer("How many tests are there?", "There are forty tests in this project.", "**40** tests");
       equal([last("you"), last("agent"), fakes.spoken.at(-1)], ["How many tests are there?", "40 tests", "There are forty tests in this project."], "answer");
-      equal([$("quiet").disabled, $("stop").disabled], [false, true], "speaking");
+      equal([text("state"), visible("quiet"), visible("stop")], ["Speaking", true, false], "speaking");
       await click("quiet");
-      equal([text("status"), last("agent"), visible("again")], ["", "40 tests", true], "silenced");
+      equal([text("state"), last("agent"), visible("again")], ["Not listening", "40 tests", true], "silenced");
       await click("again");
       equal(Boolean(fakes.sound), true, "speaking again");
-      await finish();
-      equal([text("status"), visible("again")], ["", false], "finished");
+      dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"})); await settle();
+      equal([fakes.sound, visible("again")], [null, true], "the Escape key");
+      await click("again"); await finish();
+      equal([text("state"), text("status"), visible("again")], ["Not listening", "", false], "finished");
     },
     "stopping the agent": async () => {
       await send("Rewrite everything");
@@ -221,30 +236,30 @@
     },
     "a spoken request": async () => {
       await click("listen");
-      equal(text("status"), "Listening. The microphone is on.", "listening");
+      equal(text("state"), "Listening", "listening");
       fakes.heard.push("Run the tests, please.");
       await say(1, 0); await say(1, 0.2);
-      equal(text("status"), "Hearing you…", "hearing");
+      equal([text("state"), text("status")], ["Hearing you", ""], "hearing");
       await say(0.7, 0); await say(0.1, 0);
       equal([text("status"), text("partial"), visible("done")], ["Go on, or wait…", "Run the tests, please. …", true], "a pause");
       await say(1.2, 0);
       equal([last("you"), visible("partial")], ["Run the tests, please.", false], "request");
       await answer("Run the tests, please.", "They all pass.");
       await finish();
-      equal(text("status"), "Listening. The microphone is on.", "listening again");
+      equal(text("state"), "Listening", "listening again");
       fakes.heard.push(Object.assign(new Error("nothing"), {cause: {code: "no_speech"}}));
       await say(1, 0.2); await say(2, 0);
-      equal([text("status"), last("you")], ["Listening. The microphone is on.", "Run the tests, please."], "noise");
+      equal([text("state"), last("you")], ["Listening", "Run the tests, please."], "noise");
       await say(1, 0.2); await click("discard");
-      equal([text("status"), visible("done")], ["Listening. The microphone is on.", false], "discarded");
+      equal([text("state"), visible("done")], ["Listening", false], "discarded");
       fakes.heard.push(Object.assign(new Error("Earshot refused it"), {cause: {code: "unauthorized"}}), "Sent by hand.");
       await say(1, 0.2); await click("done");
-      equal([text("status"), visible("fix")], ["Earshot refused it", true], "not transcribed");
+      equal([text("state"), text("unheard-text"), visible("unheard"), visible("fix")], ["Needs you", "Earshot refused it", true, false], "not transcribed");
       await click("retry");
-      equal([last("you"), visible("retry")], ["Sent by hand.", false], "tried again");
+      equal([last("you"), visible("attention")], ["Sent by hand.", false], "tried again");
       await click("stop");
       await click("listen");
-      equal([text("status"), text("listen")], ["", "Start listening"], "off");
+      equal([text("state"), text("listen")], ["Not listening", "Start listening"], "off");
     },
     "a second request, and removing it": async () => {
       await send("Run the tests"); await send("Then deploy");
@@ -279,7 +294,7 @@
       await send("Tell me a story"); await answer("Tell me a story", "Once upon a time there was a runner.");
       equal(Boolean(fakes.sound), true, "speaking");
       await say(0.4, 0.2);
-      equal([fakes.sound, text("status")], [null, "Hearing you…"], "interrupted");
+      equal([fakes.sound, text("state")], [null, "Hearing you"], "interrupted");
       fakes.heard.push("Make it shorter, please.");
       await say(2, 0);
       equal([last("you"), fakes.sound], ["Make it shorter, please.", null], "asked");
@@ -295,7 +310,7 @@
       equal([last("you"), fakes.onBlock, text("listen")], ["Held request.", null, "Hold to talk"], "released");
       await click("stop");
       await key("keydown"); await say(0.1, 0.2); await key("keyup");
-      equal([last("you"), text("status")], ["Held request.", ""], "too short");
+      equal([last("you"), text("status")], ["Held request.", "Hold the button or the space bar."], "too short");
       const down = new PointerEvent("pointerdown", {button: 0, bubbles: true});
       $("listen").setPointerCapture = () => {};
       $("listen").dispatchEvent(down); await settle();

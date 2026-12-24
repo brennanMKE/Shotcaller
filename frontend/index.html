@@ -7,66 +7,99 @@
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/main.js"></script>
 </head>
-<body>
+<body data-shown="talk">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="g-off" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="g-listening" viewBox="0 0 24 24"><path d="M4 12v0M8 10v4M12 8v8M16 10v4M20 12v0"/></symbol>
+  <symbol id="g-hearing" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></symbol>
+  <symbol id="g-working" viewBox="0 0 24 24"><path d="M9 5l8 7-8 7"/></symbol>
+  <symbol id="g-speaking" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2v3.5L13 17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7.5 9.5h9M7.5 12.8h6"/></symbol>
+  <symbol id="g-needs" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.1"/></symbol>
+  <symbol id="g-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="g-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+</svg>
 <header>
-  <h1>Shotcaller</h1>
-  <nav aria-label="Views">
-    <button type="button" data-view="talk" aria-current="page">Talk</button>
-    <button type="button" data-view="history">History</button>
-    <button type="button" data-view="settings">Settings</button>
-  </nav>
+  <h1 class="sr-only">Shotcaller</h1>
+  <div class="bar">
+    <select id="agent" class="in-talk" aria-label="Agent" disabled></select>
+    <button id="new" class="in-talk small" type="button" aria-label="New conversation" title="New conversation">New</button>
+    <nav aria-label="Views">
+      <button type="button" class="elsewhere small" data-view="talk">‹ Talk</button>
+      <span class="elsewhere space"></span>
+      <button id="needs" type="button" class="elsewhere small" data-view="talk" hidden>Needs you</button>
+      <button type="button" class="icon" data-view="history" aria-label="History" title="History"><svg><use href="#g-history"/></svg></button>
+      <button type="button" class="icon" data-view="settings" aria-label="Settings" title="Settings"><svg><use href="#g-settings"/></svg></button>
+    </nav>
+  </div>
+  <p id="agents" role="status"></p>
 </header>
 <main>
 <section id="talk" aria-label="Talk">
-  <section id="guide" class="card" aria-label="Set up Shotcaller" hidden>
-    <h2>Set up Shotcaller</h2>
-    <ol id="steps">
-      <li id="step-servers"><span></span> <button type="button" data-open="servers">Speech servers</button></li>
-      <li id="step-microphone"><span></span> <button id="allow" type="button">Allow the microphone</button></li>
-      <li id="step-agent"><span></span> <button type="button" data-open="agents-section">Add an agent</button></li>
-      <li id="step-hello"><span></span> <button id="hello" type="button">Ask the agent to say hello</button></li>
-    </ol>
-    <button id="setup-done" type="button">Close this guide</button>
-  </section>
-  <div class="row">
-    <button id="listen" class="main" type="button" aria-pressed="false">Start listening</button>
-    <button id="quiet" type="button" disabled>Stop speaking</button>
-    <button id="again" type="button" hidden>Say it again</button>
-    <button id="stop" type="button" disabled>Stop agent</button>
+  <div id="stream" role="region" aria-label="Conversation" tabindex="0">
+    <section id="guide" class="card" aria-label="Set up Shotcaller" hidden>
+      <h2>Set up Shotcaller</h2>
+      <ol id="steps">
+        <li id="step-servers"><span></span> <div class="todo"><p class="hint">Earshot hears you and Mouthpiece speaks. They run on a Mac of yours.</p><button type="button" class="small primary" data-open="servers">Speech servers</button></div></li>
+        <li id="step-microphone"><span></span> <div class="todo"><button id="allow" type="button" class="small primary">Allow the microphone</button></div></li>
+        <li id="step-agent"><span></span> <div class="todo"><p class="hint">And the folder it works in.</p><button type="button" class="small primary" data-open="agents-section">Add an agent</button></div></li>
+        <li id="step-hello"><span></span> <div class="todo"><button id="hello" type="button" class="small primary">Say hello</button></div></li>
+      </ol>
+      <button id="setup-done" class="small quiet" type="button">Close this guide</button>
+    </section>
+    <ul id="log"></ul>
+    <p id="partial" hidden></p>
   </div>
-  <div class="row">
-    <label>Agent <select id="agent" disabled></select></label>
-    <button id="new" type="button">New conversation</button>
+  <div id="attention" hidden>
+    <section id="approvals" class="card asks" aria-label="Waiting for your permission" hidden>
+      <h2>Waiting for your permission</h2>
+      <ul id="approvals-list"></ul>
+      <p id="approvals-status" role="status"></p>
+      <p class="hint">A site can receive anything the agent can read in its folder. Without a click, the answer is no after 2 minutes.</p>
+    </section>
+    <div id="choice" class="card asks" role="group" aria-label="Which agent?" hidden>
+      <h2>Which one do you mean?</h2>
+      <span id="choices" class="row"></span>
+    </div>
+    <div id="doubted" class="card asks" hidden>
+      <p id="doubted-text"></p>
+      <button id="send-doubted" class="small" type="button">Send it</button>
+    </div>
+    <section id="unheard" class="card asks" aria-label="Not heard" hidden>
+      <h2>Part of what you said was not heard</h2>
+      <p id="unheard-text" data-error></p>
+      <div class="row">
+        <button id="retry" class="small primary" type="button">Try again</button>
+        <button id="discard-unheard" class="small" type="button">Discard</button>
+        <button class="small" type="button" data-open="servers">Open settings</button>
+      </div>
+    </section>
+    <section id="waiting" class="card" aria-label="Earlier requests" hidden>
+      <h2>Earlier requests</h2>
+      <ul id="waiting-list"></ul>
+    </section>
   </div>
-  <p id="agents" role="status"></p>
-  <div class="row">
-    <p id="status" role="status"></p>
-    <button id="done" type="button" hidden>Send now</button>
-    <button id="retry" type="button" hidden>Try again</button>
-    <button id="discard" type="button" hidden>Discard</button>
-    <button id="fix" type="button" data-open="servers" hidden>Open settings</button>
+  <div id="dock">
+    <div id="stateline">
+      <span id="orb" data-state="off" aria-hidden="true"><svg><use href="#g-off"/></svg></span>
+      <div class="words">
+        <p id="state" role="status"></p>
+        <p id="status" role="status"></p>
+      </div>
+      <button id="done" class="small" type="button" hidden>Send now</button>
+      <button id="discard" class="small" type="button" hidden>Discard</button>
+      <button id="again" class="small" type="button" hidden>Say it again</button>
+      <button id="fix" class="small" type="button" data-open="servers" hidden>Open settings</button>
+    </div>
+    <div id="controls">
+      <button id="listen" type="button" aria-pressed="false">Start listening</button>
+      <button id="quiet" class="halt" type="button" disabled>Stop speaking</button>
+      <button id="stop" class="halt" type="button" disabled>Stop agent</button>
+    </div>
+    <form id="compose">
+      <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
+      <button id="send">Send</button>
+    </form>
   </div>
-  <p id="doubted" class="row" hidden><span id="doubted-text"></span> <button id="send-doubted" type="button">Send it</button></p>
-  <div id="choice" class="row" role="group" aria-label="Which agent?" hidden>
-    <span>Which one do you mean?</span>
-    <span id="choices" class="row"></span>
-  </div>
-  <section id="approvals" class="card" aria-label="Waiting for your permission" hidden>
-    <h2>Waiting for your permission</h2>
-    <ul id="approvals-list" class="plain"></ul>
-    <p id="approvals-status" role="status"></p>
-    <p class="hint">A site can receive anything the agent can read in its folder. Without a click, the answer is no after 2 minutes.</p>
-  </section>
-  <section id="waiting" aria-label="Earlier requests" hidden>
-    <h2>Earlier requests</h2>
-    <ul id="waiting-list" class="plain"></ul>
-  </section>
-  <ul id="log" aria-label="Conversation"></ul>
-  <p id="partial" hidden></p>
-  <form id="compose" class="row">
-    <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
-    <button id="send">Send</button>
-  </form>
 </section>
 
 <section id="history" aria-label="History" hidden>

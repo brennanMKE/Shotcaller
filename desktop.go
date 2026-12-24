@@ -27,6 +27,7 @@ type PageState struct {
 	MicOn    bool   `json:"micOn"`
 	Speaking bool   `json:"speaking"`
 	Working  bool   `json:"working"`
+	Needs    bool   `json:"needs"` // something waits for the person
 }
 
 // desktop is the app outside its window: the tray, the shortcut and
@@ -119,11 +120,15 @@ func trayStatus(s PageState) string {
 	if doing == "" {
 		doing = "Ready"
 	}
+	if s.Needs {
+		doing = "Needs you"
+	}
 	return doing + ", " + mic
 }
 
 // trayIcon draws a ring. A filled middle means that the microphone is on, and
-// a gap in the ring that an agent works or the app speaks.
+// a gap in the ring that an agent works or the app speaks. A dot at the top
+// right means that something waits for the person.
 func trayIcon(s PageState, c color.Color) []byte {
 	const size, center = 44, 21.5
 	r, g, b, _ := c.RGBA()
@@ -137,6 +142,10 @@ func trayIcon(s PageState, c color.Color) []byte {
 			a := math.Min(near(18-d), near(d-13.5))
 			if (s.Working || s.Speaking) && dx > 0 && dy < 0 {
 				a = 0
+			}
+			if s.Needs { // the dot, with some room around it
+				dot := math.Hypot(float64(x)-35.5, float64(y)-7.5)
+				a = math.Max(math.Min(a, near(dot-10)), near(6.5-dot))
 			}
 			if s.MicOn {
 				a = math.Max(a, near(8.5-d))

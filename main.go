@@ -113,10 +113,12 @@ func run() error {
 		Windows: application.WindowsOptions{AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"}},
 	})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Shotcaller",
-		Width:  640,
-		Height: 760,
-		URL:    "/",
+		Title:     "Shotcaller",
+		Width:     440,
+		Height:    700,
+		MinWidth:  360,
+		MinHeight: 480,
+		URL:       "/",
 		// The page is our own. The operating system still asks where it has a prompt.
 		Permissions: map[application.PermissionType]application.Permission{
 			application.PermissionMicrophone: application.PermissionAllow,

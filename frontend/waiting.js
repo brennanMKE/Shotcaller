@@ -11,7 +11,7 @@ const states = {
   not_started: "It never began. You can ask again.",
 };
 
-export function setUpWaiting({call, stop}) {
+export function setUpWaiting({call, stop, onDismiss}) {
   let loads = 0;
   const list = steady("waiting-list");
 
@@ -31,7 +31,7 @@ export function setUpWaiting({call, stop}) {
         ended ? button("Dismiss", async () => {
           if (!list.ok()) return; // it was Stop a moment ago, or another row
           await call("Dismiss", w.id);
-          load(shown);
+          onDismiss();
         }) : button("Stop", () => { if (list.ok()) stop(w.id); }));
     }));
     list.moved();

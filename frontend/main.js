@@ -12,6 +12,7 @@ import {phrase} from "./phrases.mjs";
 import {Speaker} from "./speaker.mjs";
 import {Listener} from "./talk.mjs";
 import {$, button, describe, element, report, show} from "./ui.js";
+import {shown} from "./view.mjs";
 import {setUpWaiting} from "./waiting.js";
 
 const call = (method, ...args) => Call.ByName(`main.Service.${method}`, ...args);
@@ -89,9 +90,14 @@ function restore(c) {
 }
 
 const runners = setUpRunners({call});
-const drawWaiting = setUpWaiting({call, stop: (id) => call("Interrupt", id)});
+const drawWaiting = setUpWaiting({call, stop: (id) => call("Interrupt", id), onDismiss: () => showWaiting()});
+let asking = []; // approvals that wait for a click
 const showApprovals = setUpApprovals({
   call,
+  onChange: (items) => {
+    asking = items;
+    draw();
+  },
   onFresh: ([first]) => {
     speaker.say({text: phrase($("language").value || "en", "permission"), kind: "notice", fixed: true});
     if (settings.current?.notify) call("NotifyApproval", first.agent).catch(() => {});
@@ -99,6 +105,7 @@ const showApprovals = setUpApprovals({
 });
 
 let atWork = []; // ids of earlier requests that may still be running
+let ended = false; // an earlier request waits to be dismissed
 let announced = null; // answers that were waiting and have been mentioned
 
 async function showWaiting() {
@@ -110,6 +117,7 @@ async function showWaiting() {
   }
   announced = ready;
   atWork = items.filter((w) => w.state === "working" || w.state === "away").map((w) => w.id);
+  ended = items.length > atWork.length;
   for (const run of talk.runs) if (run.state === "away" && !atWork.includes(run.id)) run.state = "apart";
   draw();
 }
@@ -136,47 +144,54 @@ function fail(message) {
   draw();
 }
 
-const phases = {
-  "idle": "",
-  "listening": "Listening. The microphone is on.",
-  "hearing": "Hearing you…",
-  "pausing": "Go on, or wait…",
-  "finishing turn": "Transcribing…",
-  "working": "Working…",
-  "speaking": "Speaking in a computer-generated voice…",
-};
+// What only a person can go on with, most urgent first.
+const needs = () => asking.length ? `${asking[0].agent} waits for your permission.` :
+  talk.choice ? "Which agent do you mean?" :
+  talk.doubted ? "Did you say that, or did the app?" :
+  talk.unheard ? "Try again, or say more." : "";
 
 function draw() {
   const phase = talk.phase;
-  const step = talk.active.at(-1)?.step;
-  const wrong = problem || talk.problem;
+  const wrong = problem || (talk.unheard ? "" : talk.problem);
   const holding = mode() === "hold";
-  $("status").textContent = wrong || (talk.microphone === "waiting" ? "Waiting for the microphone…" :
-    phase === "working" && step ? step : phases[phase]);
+  const on = talk.microphone === "on";
+  const now = shown({phase, wrong, holding, checking, ended, needs: needs(), step: talk.active.at(-1)?.step, microphone: talk.microphone, setup});
+  if ($("orb").dataset.state !== now.mark) {
+    $("orb").dataset.state = now.mark;
+    $("orb").querySelector("use").setAttribute("href", `#g-${now.mark}`);
+  }
+  for (const [id, words] of [["state", now.state], ["status", now.detail]]) if ($(id).textContent !== words) $(id).textContent = words;
+  $("status").title = now.detail;
   $("status").toggleAttribute("data-error", Boolean(wrong));
-  $("status").toggleAttribute("data-live", talk.microphone === "on");
-  $("listen").textContent = holding ? (talk.microphone === "on" ? "Talk now" : talk.microphone === "waiting" ? "Wait…" : "Hold to talk") :
-    talk.microphone === "on" ? "Stop listening" : "Start listening";
-  $("listen").setAttribute("aria-pressed", String(talk.microphone === "on"));
-  $("listen").disabled = checking || (!holding && talk.microphone === "waiting");
+  $("listen").textContent = holding ? (on ? "Talk now" : talk.microphone === "waiting" ? "Wait…" : "Hold to talk") :
+    on ? "Stop listening" : "Start listening";
+  $("listen").setAttribute("aria-pressed", String(on));
+  $("listen").disabled = checking || (!holding && talk.microphone === "waiting") || (Boolean(setup) && !on && !chosen()?.online);
   $("mode").disabled = checking;
   $("fix").hidden = !wrong;
   $("done").hidden = !talk.hearing || holding;
-  $("retry").hidden = !talk.unheard;
-  $("discard").hidden = !talk.unheard && !talk.hearing;
+  $("discard").hidden = !talk.hearing;
+  $("unheard").hidden = !talk.unheard;
+  $("unheard-text").textContent = talk.problem;
   $("new").disabled = !chosen() || talk.active.some((r) => optionValue(r.to) === $("agent").value);
   $("quiet").disabled = !speaker.speaking;
   $("again").hidden = !talk.silenced;
   $("stop").disabled = !talk.stoppable.length;
-  $("partial").hidden = !talk.partial;
-  $("partial").textContent = `${talk.partial} …`;
+  const partial = talk.partial && `${talk.partial} …`;
+  $("partial").hidden = !partial;
+  if ($("partial").textContent !== partial) {
+    $("partial").textContent = partial;
+    if (partial) $("partial").scrollIntoView({block: "nearest"});
+  }
   $("doubted").hidden = !talk.doubted;
   $("doubted-text").textContent = `Heard “${talk.doubted}”, which the app had just said itself.`;
   $("send").disabled = checking || !chosen()?.online;
   $("check").disabled = checking || Boolean(talk.active.length) || speaker.speaking;
   drawChoice();
+  $("attention").hidden = [...$("attention").children].every((part) => part.hidden);
+  $("needs").hidden = !needs() && !ended;
   drawLog();
-  const state = {phase, micOn: talk.microphone === "on", speaking: speaker.speaking, working: !$("stop").disabled};
+  const state = {phase, micOn: on, speaking: speaker.speaking, working: !$("stop").disabled, needs: !$("needs").hidden};
   if (pageState === (pageState = JSON.stringify(state))) return;
   showState();
 }
@@ -200,8 +215,6 @@ function drawChoice() {
   $("choice").hidden = !drawnChoice;
   $("choices").replaceChildren(...(drawnChoice?.agents ?? []).map((a) => button(`${a.agent} on ${a.runnerName}`, () => talk.choose(a))));
 }
-
-const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
 const rows = new Map(); // run → its row
 
@@ -238,10 +251,9 @@ function drawLog() {
       grown = row.item;
     }
     row.agent.hidden = !text;
-    const name = several ? [`${run.to.agent} on ${runnerName(run.to.runner)}`] : [];
-    row.times.textContent = [...name, ...Object.entries(run.times).map(([k, v]) => `${k} ${seconds(v)}`)].join(" · ");
-    row.times.hidden = !row.times.textContent;
-    // One run is stopped with the button at the top.
+    row.times.textContent = several ? `${run.to.agent} on ${runnerName(run.to.runner)}` : "";
+    row.times.hidden = !several;
+    // One run is stopped with the button in the dock.
     row.stop.hidden = run.state !== "working" || talk.active.length < 2;
     row.stop.textContent = waits ? "Remove" : "Stop";
     row.stop.setAttribute("aria-label", `${row.stop.textContent}: ${run.text}`);
@@ -306,23 +318,28 @@ async function showAgents() {
 
 const works = {earshot: false, mouthpiece: false, microphone: false};
 
+let setup = 0; // the step of the first-run guide that comes next; 0 without a guide
+
 // The first-run guide, until the person closes it.
 function drawGuide() {
   const open = settings.current && !settings.current.setup_done;
   $("guide").hidden = !open;
+  setup = 0;
   if (!open) return;
   const ready = Boolean(chosen()?.online);
   const steps = {
-    servers: [works.earshot && works.mouthpiece, "Both speech servers work.", "Tell Shotcaller where Earshot and Mouthpiece run."],
-    microphone: [works.microphone, "The microphone works.", "Let Shotcaller use the microphone."],
-    agent: [ready, `${chosen()?.agent} is ready.`, "Add an agent, and the folder it works in."],
-    hello: [talk.runs.some((r) => r.answer), "The agent has answered.", "Try it."],
+    servers: [works.earshot && works.mouthpiece, "Both speech servers work.", "Find the speech servers"],
+    microphone: [works.microphone, "The microphone works.", "Allow the microphone"],
+    agent: [ready, `${chosen()?.agent} is ready.`, "Add an agent"],
+    hello: [talk.runs.some((r) => r.answer), "The agent has answered.", "Ask the agent to say hello"],
   };
-  for (const [name, [done, yes, no]] of Object.entries(steps)) {
+  setup = Object.values(steps).findIndex(([done]) => !done) + 1;
+  for (const [i, [name, [done, yes, no]]] of Object.entries(steps).entries()) {
     const step = $(`step-${name}`);
     step.toggleAttribute("data-done", done);
-    step.querySelector("span").textContent = done ? `✓ ${yes}` : no;
-    step.querySelector("button").hidden = done;
+    step.toggleAttribute("data-now", i + 1 === setup);
+    step.querySelector("span").textContent = done ? yes : no;
+    step.querySelector(".todo").hidden = i + 1 !== setup;
   }
   $("hello").disabled = !ready;
   $("setup-done").textContent = Object.values(steps).every(([done]) => done) ? "Done" : "Close this guide";
@@ -445,13 +462,17 @@ Events.On("action", ({data}) => actions[data]?.());
 
 $("done").addEventListener("click", () => listener.finish());
 $("retry").addEventListener("click", () => talk.retry());
-$("discard").addEventListener("click", () => {
-  if (!talk.hearing) talk.forget();
+function discard() {
   listener.discard();
   if (pressed) { // the press is over too
     pressed = latched = false;
     talk.set({microphone: "off"});
   }
+}
+$("discard").addEventListener("click", discard);
+$("discard-unheard").addEventListener("click", () => {
+  talk.forget();
+  discard();
 });
 $("quiet").addEventListener("click", () => talk.stopSpeaking());
 $("again").addEventListener("click", () => talk.sayAgain());
@@ -472,6 +493,19 @@ $("new").addEventListener("click", async () => {
     fail(describe(error));
   }
 });
+addEventListener("keydown", (event) => {
+  if ($("confirm").open) return;
+  if (event.key === "Escape" && speaker.speaking) return talk.stopSpeaking();
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+  if (event.key === ",") go("settings");
+  else if (event.key.toLowerCase() === "n" && !$("talk").hidden) $("new").click();
+  else return;
+  event.preventDefault();
+});
+// Cards and the dock can take room from the conversation: its end stays in view.
+let atEnd = true;
+$("stream").addEventListener("scroll", () => { atEnd = $("stream").scrollHeight - $("stream").scrollTop - $("stream").clientHeight < 40; });
+new ResizeObserver(() => { if (atEnd && $("guide").hidden) $("stream").scrollTop = $("stream").scrollHeight; }).observe($("stream"));
 for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => go(b.dataset.view));
 for (const b of document.querySelectorAll("[data-open]")) b.addEventListener("click", () => go("settings", b.dataset.open));
 $("allow").addEventListener("click", async () => {

@@ -1,8 +1,8 @@
 // Hosts that agents want to reach. Only a click answers: speech can be misheard.
 import {$, button, element, report, steady} from "./ui.js";
 
-// onFresh(approvals) follows when there are new ones.
-export function setUpApprovals({call, onFresh}) {
+// onChange(approvals) follows every change, and onFresh(approvals) new ones.
+export function setUpApprovals({call, onChange, onFresh}) {
   let shown = [], loads = 0;
   const list = steady("approvals-list");
 
@@ -20,6 +20,7 @@ export function setUpApprovals({call, onFresh}) {
     show();
     $("approvals-list").replaceChildren(...items.map(row));
     list.moved();
+    onChange(items);
     if (fresh.length) onFresh(fresh);
   }
 
@@ -31,7 +32,9 @@ export function setUpApprovals({call, onFresh}) {
       report("approvals-status", inTime ? "" : "That came too late, so it was refused.", "error");
       await load();
       show();
+      onChange(shown);
     }));
+    buttons[1].className = "primary";
     return element("li", {}, element("p", {}, `${a.agent} on ${a.runnerName} wants to connect to `, element("strong", {textContent: a.host}), "."),
       element("div", {className: "row"}, ...buttons));
   }

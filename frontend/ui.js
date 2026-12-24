@@ -66,6 +66,7 @@ export function confirm(question, yes) {
 
 export function show(view) {
   for (const id of ["talk", "history", "settings"]) $(id).hidden = id !== view;
+  document.body.dataset.shown = view; // the bar has other buttons in Talk
   for (const b of document.querySelectorAll("nav button")) {
     if (b.dataset.view === view) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");

@@ -116,13 +116,14 @@ Window: 440 × 700 at first start, `MinWidth: 360`, `MinHeight: 480` (`main.go`;
 | A problem (`problem` or `talk.problem`), and no piece is unheard | flat line | Something is wrong | the message, in `--bad`. `#fix` "Open settings" is shown |
 | `talk.hearing` | tall wave, orange, pulses | Hearing you | empty; "Go on, or wait…" while pausing |
 | Transcribing | tall wave, orange | Transcribing | empty |
-| Something needs you (see 4) | "!" on orange | Needs you | the first that fits: "⟨agent⟩ waits for your permission." · "Which agent do you mean?" · "Did you say that, or did the app?" · "Try again, or say more." · "An earlier request has ended." |
+| Something needs you (see 4) | "!" on orange | Needs you | the first that fits: "⟨agent⟩ waits for your permission." · "Which agent do you mean?" · "Did you say that, or did the app?" · "Try again, or say more." |
 | Speaking | speech bubble | Speaking | In a computer-generated voice. |
 | Working | chevron, orange, moves a little | Working | the step, or empty |
 | Checking (from the developer window) | flat line | Checking | You will hear two short sets of tones. |
 | Microphone waits | flat line | Starting | Waiting for the microphone… |
 | Microphone on | low wave, cream | Listening | The microphone is on. |
 | Guide open, nothing above fits | flat line | Not set up yet | Step ⟨n⟩ of 4 |
+| An earlier request has ended | "!" on orange | Needs you | An earlier request has ended. |
 | Otherwise | flat line | Not listening | empty. With "hold a button": "Hold the button or the space bar." |
 
 `talk.phase` is unchanged; this table is view code in `main.js` (`draw()`), with a small pure function `shown(state)` in a new `frontend/view.mjs` so that Node can test the order.
@@ -161,7 +162,7 @@ A new container `#attention` between `#log` and the dock holds, in this order: `
 
 **Needs you** is true when: there is an approval; or `talk.choice`; or `talk.doubted`; or `talk.unheard`; or an earlier request has ended (`answered`, `failed`, `unknown`, `not_started`). Then:
 
-- The mark and `#state` say so (table above), unless the person is speaking.
+- The mark and `#state` say so (table above), unless the person is speaking. An earlier request that has ended is less urgent, so it never hides that the app listens, works or speaks.
 - `#needs` shows in the bar of History and Settings.
 - The tray says so: `PageState` gets `needs bool`; `trayStatus` returns "Needs you, microphone on/off"; the tray icon gets a small filled dot at the top right. The window is not shown by itself: the spoken notice and the notification do that job today, and stay.
 

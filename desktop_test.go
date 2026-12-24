@@ -22,6 +22,12 @@ func TestTray(t *testing.T) {
 	if alpha(PageState{}, 33, 10) != 255 || alpha(PageState{Working: true}, 33, 10) != 0 {
 		t.Error("the ring must show work")
 	}
+	if alpha(PageState{}, 36, 8) != 0 || alpha(PageState{Needs: true}, 36, 8) != 255 {
+		t.Error("a dot must show that something waits for the person")
+	}
+	if got := trayStatus(PageState{Phase: "working", Needs: true}); got != "Needs you, microphone off" {
+		t.Error(got)
+	}
 	if got := trayStatus(PageState{Phase: "working", MicOn: true}); got != "Working, microphone on" {
 		t.Error(got)
 	}
