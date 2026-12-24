@@ -108,7 +108,7 @@ func run() error {
 		Description:    "Talk to your agents",
 		Services:       []application.Service{application.NewServiceWithOptions(service, application.ServiceOptions{MarshalError: marshalError})},
 		SingleInstance: single,
-		Assets:         application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
+		Assets:         application.AssetOptions{Handler: themed(assets, func() config.Options { return settings.view().Options }, application.BundledAssetFileServer(assets))},
 		// Answers are spoken without a click.
 		Windows: application.WindowsOptions{AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"}},
 	})

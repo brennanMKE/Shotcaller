@@ -1,7 +1,7 @@
 // The developer window. The main window hears, speaks and measures; this one
 // only shows what debug.mjs lets through, and what Go says.
 import {Call, Events} from "/wails/runtime.js";
-import {$, describe, element, report} from "./ui.js";
+import {$, describe, element, paint, report} from "./ui.js";
 
 const call = (method, ...args) => Call.ByName(`main.Service.${method}`, ...args);
 const most = 500; // lines
@@ -46,6 +46,7 @@ function level(text, db) {
 }
 
 Events.On("dev", ({data}) => shows[data.kind]?.(data));
+Events.On("colors", ({data}) => paint(data)); // chosen in the main window's Settings
 
 async function connections() {
   const [{runners, problem}, listener, version] = await Promise.all([call("Agents"), call("RunnerListener"), call("Version")]);

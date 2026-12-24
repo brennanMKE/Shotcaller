@@ -20,6 +20,7 @@
     save(false);
   });
   const text = (id) => $(id).textContent;
+  const arrived = {...document.documentElement.dataset}; // before the page has asked for its settings
   // Moves the page's clock on by a second, for clicks that have to wait.
   let ahead = 0;
   const clock = performance.now.bind(performance);
@@ -55,6 +56,7 @@
     "the first start": async () => {
       equal([visible("guide"), document.querySelectorAll("#log > li").length, last("agent")], [true, 2, "Stopped."], "the last conversation");
       equal(document.querySelector("#log strong").textContent, "old", "formatted");
+      equal([arrived.theme, arrived.mode], ["plum", "dark"], "the page came with the colors of the settings file");
       const steps = () => [...document.querySelectorAll("#steps li")].map((li) => li.hasAttribute("data-done"));
       equal([steps(), text("guide-intro")], [[true, false, false], "Say what you want, and hear the answer. Two things are missing:"], "guide");
       equal(["guide-find", "allow", "dock", "agent", "hello"].map(visible), [true, false, false, false, false], "only what is missing");
@@ -103,6 +105,29 @@
       $("mouthpiece").requestSubmit(); await settle();
       const at = (id) => { document.querySelector(`#settings-index [data-open=${id}]`).click(); return document.activeElement.id; };
       equal([at("about-section"), at("servers")], ["about-section", "servers"], "the index");
+    },
+    "colors": async () => {
+      const root = document.documentElement;
+      const colors = () => [root.dataset.theme, root.dataset.mode, getComputedStyle(document.body).backgroundColor, getComputedStyle(root).colorScheme];
+      const theme = (name) => document.querySelector(`#themes [value=${name}]`);
+      equal([document.activeElement.id, colors().slice(0, 2), theme("green").checked], ["servers", ["green", "system"], true], "the default, as the settings say");
+      equal([...document.querySelectorAll("#themes label")].map((l) => [l.textContent.trim(), l.querySelector(".sample").dataset.theme]),
+        [["Green", "green"], ["Gray", "gray"], ["Blue", "blue"], ["Plum", "plum"], ["Contrast", "contrast"]], "each has a name and a sample");
+      await choose("appearance", "light");
+      equal([colors(), fakes.settings.appearance], [["green", "light", "rgb(241, 232, 214)", "light"], "light"], "light");
+      theme("blue").click(); await settle();
+      equal([colors(), fakes.settings.theme, theme("blue").checked, theme("green").checked, calls("SaveSettings")], [["blue", "light", "rgb(232, 238, 246)", "light"], "blue", true, false, [{theme: "blue"}]], "blue at once, and saved");
+      equal(getComputedStyle(document.querySelector(".sample[data-theme=plum]")).backgroundColor, "rgb(246, 236, 240)", "a sample keeps its own colors");
+      await choose("appearance", "dark");
+      equal(colors(), ["blue", "dark", "rgb(15, 22, 34)", "dark"], "dark");
+      fakes.broken.SaveSettings = "the disk is full";
+      theme("plum").click(); await settle();
+      equal([colors().slice(0, 3), theme("blue").checked, text("settings-status")], [["blue", "dark", "rgb(15, 22, 34)"], true, "the disk is full"], "not saved, so the saved colors are back");
+      fakes.broken = {};
+      fakes.settings.theme = "neon"; await settings.load(); await settle();
+      equal([colors()[2], [...document.getElementsByName("theme")].some((t) => t.checked)], ["rgb(20, 26, 19)", false], "a theme that is not known shows the default colors");
+      theme("green").click(); await choose("appearance", "system");
+      equal([colors().slice(0, 2), fakes.settings.theme, text("settings-status")], [["green", "system"], "green", ""], "back");
     },
     "each server's state": async () => {
       const words = [["works", "Works"], ["unreachable", "Not reachable"], ["needs_token", "Needs a token"], ["token_refused", "Token refused"], ["unable", "Can't transcribe now"], ["other", "Another kind of server"]];

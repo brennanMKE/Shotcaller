@@ -118,6 +118,7 @@
     <button type="button" data-open="listening-section">Listening and voice</button>
     <button type="button" data-open="notices-section">Shortcut and notifications</button>
     <button type="button" data-open="runners-section">Other computers</button>
+    <button type="button" data-open="colors-section">Colors</button>
     <button type="button" data-open="history-section">History</button>
     <button type="button" data-open="about-section">About</button>
   </div>
@@ -233,6 +234,23 @@
     <textarea id="pairing-code" rows="3" readonly aria-label="Pairing text"></textarea>
     <p id="pairing-status" role="status"></p>
     <div class="row"><button id="pairing-copy" type="button">Copy</button> <button id="pairing-cancel" type="button">Cancel</button></div>
+  </div>
+
+  <h2 id="colors-section" tabindex="-1">Colors</h2>
+  <div id="themes" role="radiogroup" aria-label="Theme">
+    <label><input type="radio" name="theme" value="green"> <span class="sample" data-theme="green" aria-hidden="true"><i></i><i></i><i></i></span> Green</label>
+    <label><input type="radio" name="theme" value="gray"> <span class="sample" data-theme="gray" aria-hidden="true"><i></i><i></i><i></i></span> Gray</label>
+    <label><input type="radio" name="theme" value="blue"> <span class="sample" data-theme="blue" aria-hidden="true"><i></i><i></i><i></i></span> Blue</label>
+    <label><input type="radio" name="theme" value="plum"> <span class="sample" data-theme="plum" aria-hidden="true"><i></i><i></i><i></i></span> Plum</label>
+    <label><input type="radio" name="theme" value="contrast"> <span class="sample" data-theme="contrast" aria-hidden="true"><i></i><i></i><i></i></span> Contrast</label>
+  </div>
+  <div class="fields">
+    <label for="appearance">Light or dark</label>
+    <select id="appearance">
+      <option value="system">The system's choice</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
   </div>
 
   <h2 id="history-section" tabindex="-1">History</h2>

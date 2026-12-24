@@ -52,10 +52,12 @@ const talk = new Conversation({
   elsewhere: () => atWork,
 });
 
+let colors = ""; // the theme and whether it is light or dark, as last told to the other window
 const settings = setUpSettings({
   call,
   busy: () => talk.active.some((r) => r.to.runner === "local"),
   onChange: (now) => {
+    if (colors !== (colors = `${now.theme} ${now.appearance}`)) Events.Emit("colors", {theme: now.theme, appearance: now.appearance}); // the developer window follows
     talk.options.progress = now.progress;
     if (talk.microphone !== "off" && listeningAs !== listeningWith()) stopListening();
     listener.tune();
