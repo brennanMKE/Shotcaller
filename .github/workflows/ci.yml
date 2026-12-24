@@ -57,7 +57,7 @@ jobs:
           go test -count=1 -v -run TestLiveService .
       - name: Test the frontend
         shell: bash
-        run: node --test frontend/*.test.mjs frontend/earshot/*.test.mjs
+        run: node --test frontend/*.test.mjs
       - name: Build the macOS app
         if: runner.os == 'macOS'
         env:

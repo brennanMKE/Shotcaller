@@ -77,6 +77,8 @@ An agent without work for 30 minutes is ended, along with programs it left runni
 
 Anyone who can speak to the app can make these agents act, so choose workspaces with that in mind.
 
+You allow a name, not an address: it covers whatever computer that name leads to, also on your own network. The permission is for new connections during that request. A connection that a program of the agent keeps open can go on after it, until the program ends or the agent has had nothing to do for 30 minutes.
+
 ## Let runners connect
 
 The app listens for other computers only after you choose an address in it. The usual port is 47800.

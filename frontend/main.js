@@ -427,7 +427,7 @@ Events.On("action", ({data}) => actions[data]?.());
 $("done").addEventListener("click", () => listener.finish());
 $("retry").addEventListener("click", () => talk.retry());
 $("discard").addEventListener("click", () => {
-  if (!talk.hearing) talk.forget();
+  talk.forget();
   listener.discard();
   if (pressed) { // the press is over too
     pressed = latched = false;

@@ -5,7 +5,8 @@ const temporary = ["busy", "unavailable", "network"];
 
 export class TranscriptionQueue {
   // transcribe(segment, {signal}) gives a promise of the text. An error may have
-  // a code, and retryAfter in seconds. onText(text, segment) follows in order;
+  // a code from Earshot's contract, or "network" if there was no answer, and
+  // retryAfter in seconds. onText(text, segment) follows in order;
   // the text is empty if there was no speech. onError(error, segment) means that
   // the queue waits for retry() or skip(). onFull(full) says when limit seconds
   // of audio wait: add() then refuses more.

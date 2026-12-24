@@ -11,11 +11,13 @@ const defaults = {
   shortest: 0.25, // seconds of speech; less is a click
   longest: 30, // seconds; longer speech is cut
   look: 5, // the last seconds in which the quietest frame is the cut
+  steady: 5, // seconds of loud sound that hardly changes; that is a machine
 };
 
 export class Segmenter {
   // onSpeechStart(at) follows as soon as a sound counts as speech, and
-  // onSegment({samples, start, end}) when a pause or a cut ends a piece.
+  // onSegment({samples, start, end, more}) when a pause or a cut ends a piece;
+  // more says that it was cut and the speech goes on.
   // onNoise() says that a sound which had begun was too short. Times are seconds
   // since the first sample.
   constructor(sampleRate, {onSpeechStart = () => {}, onSegment = () => {}, onNoise = () => {}, ...options} = {}) {
@@ -32,6 +34,7 @@ export class Segmenter {
     this.used = 0;
     this.frames = []; // {samples, level}, from before the speech until now
     this.loud = false;
+    this.run = null; // {frames, low, high} of loud sound without a quiet frame
     this.speech = 0; // seconds of loud sound in this segment
     this.quiet = 0; // seconds since then
     this.started = false; // onSpeechStart was called for this segment
@@ -78,15 +81,16 @@ export class Segmenter {
     // what may be speech.
     if (!this.loud) this.floor += (level - this.floor) * (level < this.floor ? 0.2 : 0.02);
     else this.floor *= 1 + 0.02 * seconds;
+    this.#watch(level);
     this.#add(samples, level);
     if (this.loud) {
       this.speech += seconds;
       this.quiet = 0;
       if (!this.started && this.speech >= this.shortest - 1e-9) {
         this.started = true;
-        this.sinceSpeech = 0;
         this.onSpeechStart((this.time - this.#length()) / this.sampleRate);
       }
+      if (this.started) this.sinceSpeech = 0;
     } else {
       this.quiet += seconds;
       this.sinceSpeech += seconds;
@@ -96,7 +100,7 @@ export class Segmenter {
         this.#cut(this.frames.length);
         this.#clear();
       } else if (this.#length() >= this.longest * this.sampleRate) {
-        this.#cut(this.#quietest());
+        this.#cut(this.#quietest(), true);
       }
       return;
     }
@@ -106,6 +110,19 @@ export class Segmenter {
     }
     const keep = Math.round(this.before / this.frame);
     if (!this.speech && this.frames.length > keep) this.frames.splice(0, this.frames.length - keep);
+  }
+
+  // Speech has gaps between its syllables, and a fan has none. Sound that stays
+  // loud and hardly changes becomes the room's noise.
+  #watch(level) {
+    if (!this.loud) return void (this.run = null);
+    const run = this.run ??= {frames: 0, low: level, high: level};
+    run.frames++;
+    run.low = Math.min(run.low, level);
+    run.high = Math.max(run.high, level);
+    if (run.frames * this.frame < this.steady) return;
+    if (run.low > run.high / 2) this.floor = Math.max(this.floor, run.low);
+    this.run = null;
   }
 
   #length() { return this.frames.reduce((n, f) => n + f.samples.length, 0); }
@@ -120,14 +137,14 @@ export class Segmenter {
   }
 
   // Hands out the first frames. The rest stays, so nothing is lost or repeated.
-  #cut(count) {
+  #cut(count, more = false) {
     const frames = this.frames.splice(0, count);
     const rest = this.#length();
     const samples = new Float32Array(frames.reduce((n, f) => n + f.samples.length, 0));
     let at = 0;
     for (const f of frames) { samples.set(f.samples, at); at += f.samples.length; }
     const end = this.time - rest;
-    this.onSegment({samples, start: (end - samples.length) / this.sampleRate, end: end / this.sampleRate});
+    this.onSegment({samples, start: (end - samples.length) / this.sampleRate, end: end / this.sampleRate, more});
   }
 
   // Waits for the next segment. The last quiet frames may be the time before it.
@@ -135,6 +152,7 @@ export class Segmenter {
     this.frames = [];
     this.speech = this.quiet = 0;
     this.started = this.loud = false;
+    this.run = null;
   }
 }
 

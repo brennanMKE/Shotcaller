@@ -45,6 +45,7 @@ input:not([type="checkbox"]), textarea { padding: .35rem .5rem; box-sizing: bord
 #log .you, #log .agent { padding: .6rem .8rem; border-radius: .5rem; overflow-wrap: anywhere; }
 #log .you { background: var(--you); justify-self: end; white-space: pre-wrap; }
 #partial { padding: .6rem .8rem; border: 1px dashed var(--line); border-radius: .5rem; width: fit-content; margin-left: auto; overflow-wrap: anywhere; }
+#approvals strong { overflow-wrap: anywhere; }
 #log .agent { background: var(--card); display: grid; gap: .5rem; }
 #log .agent p { white-space: pre-wrap; }
 #log .agent pre { margin: 0; padding: .5rem; overflow: auto; background: Canvas; border-radius: .3rem; font-size: .85rem; }

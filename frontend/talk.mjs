@@ -37,18 +37,15 @@ export class Listener {
 
   // Ends the turn now, without waiting for quiet.
   finish() {
-    if (this.ear) this.#end(this.ear);
+    const {ear} = this;
+    if (!ear?.controller.turn || ear.failed) return;
+    if (ear.speaking) ear.ended = this.now();
+    this.#hand(ear, () => ear.controller.finish());
   }
 
-  // Forgets what was said, and goes on listening.
+  // Forgets what was said, also what failed, and goes on listening.
   discard() {
-    if (this.ear) {
-      const {settle} = this.ear;
-      this.ear.settle = this.ear.failed = null;
-      this.ear.controller.cancel();
-      this.ear.speaking = false;
-      settle?.resolve("");
-    }
+    if (this.ear) this.#forget(this.ear);
     if (this.blocks) { // while a button is held
       this.blocks = null;
       this.#close();
@@ -56,14 +53,26 @@ export class Listener {
     this.onHearing(false);
   }
 
+  #forget(ear) {
+    ear.controller.cancel();
+    ear.speaking = ear.failed = ear.held = false;
+    for (const {resolve} of ear.waiting.splice(0)) resolve("");
+  }
+
   #listen(sampleRate) {
     const silence = this.silence(), pause = Math.min(segment, silence);
-    const ear = {speaking: false, ended: 0, failed: null, settle: null}; // settle: of the promise that waits for the turn
-    const settle = (how, value) => {
-      const waiting = ear.settle;
-      ear.settle = null;
-      waiting?.[how](value);
-      return Boolean(waiting);
+    const ear = {
+      speaking: false, ended: 0,
+      failed: false, // everything waits until a piece is tried again
+      held: false, // it failed, and there has been no turn since
+      waiting: [], // promises of turns that were handed out before their text
+    };
+    // A turn goes to the promise that waits longest, so each arrives once and in order.
+    const turn = (text, lost) => {
+      ear.held = false;
+      const waiting = ear.waiting.shift();
+      if (waiting) return lost ? waiting.reject(lost) : waiting.resolve(text);
+      if (text || lost) this.onTurn(async () => { if (lost) throw lost; return text; }, ear.ended);
     };
     ear.controller = new TurnController({
       sampleRate, short: silence, long: silence + thinking, segmenter: {pause}, queue: this.queue,
@@ -71,57 +80,56 @@ export class Listener {
       onSpeechStart: () => {
         ear.speaking = true;
         // Someone who can't reach the button just says more.
-        if (ear.failed) { ear.failed = null; ear.controller.retry(); }
+        if (ear.failed) this.#retry(ear);
       },
       onSpeechEnd: () => {
         ear.speaking = false;
         ear.ended = this.now() - pause * 1000;
       },
       onPartial: (text) => {
-        this.onPartial(text);
+        if (!ear.waiting.length) this.onPartial(text);
         this.#tell(ear);
       },
-      onTurn: (text, turn) => {
-        const lost = turn?.incomplete && new Error("Earshot was too slow, and a part of what you said was lost. Please say it again.");
-        if (!settle(lost ? "reject" : "resolve", lost || text)) this.onTurn(async () => { if (lost) throw lost; return text; }, ear.ended);
-      },
+      onTurn: (text, {incomplete} = {}) =>
+        turn(text, incomplete && new Error("Earshot was too slow, and a part of what you said was lost. Please say it again.")),
       onEmpty: () => {
-        settle("resolve", "");
+        turn("");
         this.#tell(ear);
       },
       onError: (error) => {
-        ear.failed = error;
-        if (!settle("reject", error)) this.#hand(ear, () => settle("reject", error));
+        ear.failed = ear.held = true;
+        const waiting = ear.waiting.splice(0);
+        for (const {reject} of waiting) reject(error);
+        if (!waiting.length) this.#hand(ear, () => { for (const {reject} of ear.waiting.splice(0)) reject(error); });
       },
     });
     return ear;
   }
 
-  // Ends the turn of an ear. Its text follows.
-  #end(ear) {
-    if (!ear.controller.open || ear.settle || ear.failed) return;
-    if (ear.speaking) ear.ended = this.now();
-    this.#hand(ear, () => ear.controller.finish());
+  #retry(ear) {
+    ear.failed = false;
+    ear.controller.retry();
   }
 
   // Hands out a turn whose text is not known yet. begin() is done first, and
-  // after a failure it is tried again.
+  // when the turn is asked for again, what failed is tried again.
   #hand(ear, begin) {
+    let act = begin;
     this.onTurn(() => new Promise((resolve, reject) => {
-      ear.settle = {resolve, reject};
-      begin();
-      begin = () => {
-        ear.failed = null;
-        ear.controller.retry();
-        if (this.ear !== ear) ear.controller.finish(); // no sound follows that could end it
-      };
+      const waiting = {resolve, reject}, now = act;
+      act = () => this.#retry(ear);
+      ear.waiting.push(waiting);
+      now();
+      if (ear.controller.open || !ear.waiting.includes(waiting)) return;
+      ear.waiting.splice(ear.waiting.indexOf(waiting), 1);
+      resolve(""); // it was discarded, or has arrived already
     }), ear.ended);
   }
 
   #tell(ear) {
     if (this.ear !== ear) return; // it has stopped
     const {controller} = ear;
-    this.onHearing(!controller.open ? false : ear.speaking ? "speaking" : ear.failed || ear.settle ? false :
+    this.onHearing(!controller.open ? false : ear.speaking ? "speaking" : ear.failed || ear.waiting.length ? false :
       controller.transcribing ? "transcribing" : "waiting");
   }
 
@@ -156,8 +164,12 @@ export class Listener {
   stop() {
     const {ear} = this;
     this.#close();
-    if (ear?.speaking) ear.controller.cancel();
-    else if (ear) this.#end(ear);
+    if (ear?.controller.open) {
+      const end = () => ear.controller.ignore(true); // drops what is only half heard
+      if (ear.held || ear.waiting.length) end();
+      else if (ear.speaking) this.#forget(ear);
+      else this.#hand(ear, end);
+    }
     this.onHearing(false);
   }
 

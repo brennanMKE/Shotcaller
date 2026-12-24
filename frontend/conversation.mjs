@@ -111,6 +111,7 @@ export class Conversation {
       }
       if (this.unheard && !this.problem) this.problem = before; // it was only a noise
       this.finishing--;
+      if (!this.hearing) this.partial = "";
       this.#rest();
       this.onChange();
     });
