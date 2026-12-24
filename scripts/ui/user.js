@@ -5,7 +5,20 @@
   let now = ""; // what is being done, in case it never ends
   const save = (complete) => RealCall.ByName("main.Service.SaveCheck", JSON.stringify({complete, now, results}), complete);
   // Lets the page finish everything that is ready.
-  const settle = async () => { for (let i = 0; i < 5; i++) await RealCall.ByName("main.Service.Startup"); };
+  let asked = 0, waitingFor = "";
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      waitingFor = `call ${++asked} since ${new Date().toISOString()}`;
+      await RealCall.ByName("main.Service.Startup");
+      waitingFor = "";
+    }
+  };
+  // Says what hangs, if timers and other calls still work.
+  setInterval(() => {
+    const stuck = now;
+    const call = waitingFor;
+    setTimeout(() => { if (now === stuck && call && waitingFor === call) { now = `${stuck} [no answer to ${call}, found at ${new Date().toISOString()}]`; save(false); now = stuck; } }, 5000);
+  }, 5000);
   const text = (id) => $(id).textContent;
   const visible = (id) => !$(id).hidden && $(id).getClientRects().length > 0;
   const equal = (got, want, what) => {

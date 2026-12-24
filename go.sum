@@ -1,7 +1,7 @@
 git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 h1:N3IGoHHp9pb6mj1cbXbuaSXV/UMKwmbKLf53nQmtqMA=
 git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3/go.mod h1:QtOLZGz8olr4qH2vWK0QH0w0O4T9fEIjMuWpKUsH7nc=
-github.com/Kolonnade/Karyatid v0.1.1-0.20261224074434-5c7975be4ea0 h1:wenX2Ox1xxi3KCPnk2XkwZHDkYzxHotVg+M1x39gUuk=
-github.com/Kolonnade/Karyatid v0.1.1-0.20261224074434-5c7975be4ea0/go.mod h1:mJeTvxcDS2uKuz3I+cxcI2CJLCeOfM3YWUUKxpRpRWk=
+github.com/Kolonnade/Karyatid v0.1.1-0.20261224075304-c5b79a5584bd h1:L8bw2QJqfZkbBQbnSk5x6yRhFoYYsL4Tgve+DxqLT2o=
+github.com/Kolonnade/Karyatid v0.1.1-0.20261224075304-c5b79a5584bd/go.mod h1:mJeTvxcDS2uKuz3I+cxcI2CJLCeOfM3YWUUKxpRpRWk=
 github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
 github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
