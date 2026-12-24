@@ -209,14 +209,22 @@ func open(address string) bool {
 	return err == nil && u.Scheme == "http" && !strings.HasSuffix(strings.ToLower(u.Hostname()), ".ts.net") && !slices.Contains([]string{"127.0.0.1", "::1", "localhost"}, u.Hostname())
 }
 
+// same says whether two addresses are of one server. One that can be reached
+// with both http and https, at their usual ports, is the same.
 func same(a, b string) bool {
 	clean := func(address string) string {
 		u, err := url.Parse(address)
 		if err != nil {
 			return address
 		}
-		port := cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[u.Scheme])
-		return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Hostname()), ".") + ":" + port + strings.TrimRight(u.Path, "/")
+		port := u.Port()
+		if port == map[string]string{"http": "80", "https": "443"}[u.Scheme] {
+			port = ""
+		}
+		if port != "" {
+			port = u.Scheme + ":" + port
+		}
+		return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".") + " " + port + strings.TrimRight(u.Path, "/")
 	}
 	return clean(a) == clean(b)
 }

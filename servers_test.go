@@ -107,6 +107,26 @@ func TestServers(t *testing.T) {
 	}
 }
 
+func TestSame(t *testing.T) {
+	const at = "http://m2.example.ts.net/earshot"
+	for address, want := range map[string]bool{
+		"https://m2.example.ts.net/earshot": true, "https://M2.example.ts.net:443/earshot/": true, "http://m2.example.ts.net:80/earshot": true,
+		"https://m1.example.ts.net/earshot": false, "https://m2.example.ts.net/mouthpiece": false, "http://m2.example.ts.net:8090/earshot": false,
+	} {
+		if same(at, address) != want {
+			t.Errorf("%s: got %v", address, !want)
+		}
+	}
+	if same("http://a.local:8090", "https://a.local:8090") || same("http://a.local:8090", "http://a.local:8091") {
+		t.Error("another port or protocol")
+	}
+	// What the person chose stays.
+	rows := merge(t.Context(), []ServerRow{{URL: at, Saved: true, State: "works"}}, []discover.Server{{Name: "m2", URL: "https://m2.example.ts.net/earshot"}})
+	if len(rows) != 1 || rows[0].URL != at || !rows[0].Found || rows[0].Name != "m2" {
+		t.Errorf("got %+v", rows)
+	}
+}
+
 func TestOpen(t *testing.T) {
 	for address, want := range map[string]bool{
 		"http://studio.local:8090": true, "http://192.168.1.5": true, "https://studio.local": false,
