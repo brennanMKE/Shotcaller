@@ -154,12 +154,12 @@ func TestChangeConversation(t *testing.T) {
 	if c, err := s.CurrentConversation("Mac", "Elliot"); c != nil || err != nil {
 		t.Errorf("got %+v, %v", c, err)
 	}
-	second := ask(t, s, "Elliot", "2", "two")
+	second := ask(t, s, "Elliot", "2", "the second")
 	do(s.ContinueConversation(first))
 	if third := ask(t, s, "Elliot", "3", "three"); second == first || third != first {
 		t.Errorf("got %q, %q and %q", first, second, third)
 	}
-	if list, err := s.Conversations("two", 0, 10); err != nil || len(list) != 1 || list[0].ID != second {
+	if list, err := s.Conversations("the second", 0, 10); err != nil || len(list) != 1 || list[0].ID != second {
 		t.Errorf("got %+v, %v", list, err)
 	}
 	do(s.DeleteConversation(first))
