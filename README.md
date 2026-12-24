@@ -61,7 +61,7 @@ Closing the window leaves Shotcaller in the menu bar or tray. Its icon has a fil
 - [Agents on other computers](docs/runner.md)
 - [Privacy and security](docs/privacy.md)
 - [When something doesn't work](docs/troubleshooting.md)
-- [Building and testing](docs/building.md)
+- [Building and testing](docs/building.md), and [checks that need a person](docs/checks-by-a-person.md)
 - [Decisions and test results](docs/decisions.md), the [plan](docs/PLAN.md) and the [protocol](docs/protocol.md)
 
 ## Compared with Agora
