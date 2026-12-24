@@ -7,6 +7,10 @@
 - **Agents run in a separate runner.** The app starts the bundled `shotcaller-runner` and talks to it as it will to runners on other computers ([protocol](protocol.md)). The key is new for each launch and travels over standard input, so it is in no argument list or environment. When the app goes away, so does the runner.
 - **Agents are defined only in `runner.json`.** The app sees names, CLIs and models. An `agent` in an older `config.json` is copied there once.
 - **A request is never run twice.** If nobody can say whether it was done, the app says so and a person decides ([protocol](protocol.md#repeats-and-lost-connections)).
+- **The pairing text carries the certificate's fingerprint,** so the owner's copy is what proves who the app is. A short spoken code could not do that ([protocol](protocol.md#pairing)).
+- **Other computers have their own listener,** with TLS, off until the owner chooses an address. The local runner's listener stays as it was. A key works on one of them only.
+- **An answer nobody has seen stays with the runner.** The app confirms it when a person has seen it, so the app stores no answers, only the ids and names of open requests.
+- **The runner's service belongs to the user,** because agent CLIs keep their sign-in there.
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
 - **One conversation model.** `frontend/conversation.mjs` holds what is going on and has no browser dependencies. Stopping the voice and stopping the agent are separate actions.

@@ -151,7 +151,10 @@ cmd/shotcaller-runner/  the runner
 internal/speech/      Earshot and Mouthpiece clients, with failover between servers
 internal/config/      settings file
 internal/local/       starts the runner that comes with the app
-internal/hub/         runner connections, pairing, runs
+internal/hub/         runner connections, runs
+internal/pairing/     one-time codes, keys and the app's certificate
+internal/listener/    where runners on other computers connect
+internal/service/     the runner as a login service
 internal/protocol/    messages shared by the app and the runner
 internal/runner/      the runner: settings, connection, runs
 internal/agent/       one conversation with an agent CLI, on Karyatid

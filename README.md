@@ -2,7 +2,7 @@
 
 Talk to your coding agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
-> **Status: prototype.** You can talk to agents on the same computer through a separate runner. Runners on other computers come later. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
+> **Status: prototype.** You can talk to agents on the same computer through a separate runner. [Runners on other computers](docs/runner.md) can be paired, but the app has no screen for that yet, and it has not been tried with a second computer. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
 
 ## How it works
 

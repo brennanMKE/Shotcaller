@@ -1,6 +1,66 @@
 # Runners on other computers
 
-A runner lets the app use the agents on another computer. It connects to the app, so only the app's computer needs an open port.
+A runner lets the app use the agents on another computer. It connects to the app, so only the app's computer needs an open port. macOS and Linux only: there is no sandbox for agents on Windows.
+
+> Tested so far on one computer only, over a real encrypted connection to itself. A second computer, `install` with the real launchd and systemd, and a restart of the computer are not tested yet.
+
+## Quick start
+
+1. In the app, choose the address where runners can connect. See [Let runners connect](#let-runners-connect).
+2. On the other computer, install at least one agent CLI (Claude Code, Codex or OpenCode) and sign in to it as the user who will run the runner. On Linux, install `bubblewrap` too.
+3. Put the runner there. With Go: `go build -o ~/.local/bin/shotcaller-runner ./cmd/shotcaller-runner` in a copy of this repository. On a Mac you can instead copy it out of `Shotcaller.app/Contents/MacOS/`. Keep it in a place that stays.
+4. In the app, make a pairing text. It works once, for 5 minutes. On the other computer, run `shotcaller-runner pair --name mini`, and paste it. Do not put it in the command itself.
+5. Name the agents in the file that `pair` prints. See [Agents](#agents).
+6. `shotcaller-runner doctor`, and then `shotcaller-runner install`.
+
+Now `shotcaller-runner status` should say that it is connected, and the app shows the agents.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pair [--name <name>]` | Exchanges the pairing text for a key. The name is what the app shows; the computer's name is the default |
+| `run` | Runs in this terminal until Control-C. Good for a first try |
+| `status` | Shows the pairing, the connection, the service and the agents |
+| `doctor` | Checks the pairing, the app's address and certificate, the key, the sandbox, and each agent's folder and CLI |
+| `install` | Starts it now and at every login: a LaunchAgent on macOS, a systemd user service on Linux. Run it again after moving the program or changing `PATH` |
+| `restart` | Starts it again. Needed after a change to `runner.json` or a new version of the program. It stops what the agents are doing |
+| `remove` | Removes the service, and keeps the pairing and settings |
+| `address <host:port>` | Follows the app to a new address or port, without pairing again |
+
+The service runs as you, not as root, because agent CLIs keep their sign-in with the user. On macOS it needs you to be signed in on the screen. On Linux, `loginctl enable-linger` starts it at boot.
+
+`install` saves the present `PATH` for the agents, so run it in a terminal where `git`, compilers and other tools they need can be found.
+
+## Agents
+
+Agents are defined on the computer where they run, in `runner.json`. The app can only choose among them. It can't change them or give them more access.
+
+```json
+{
+  "agents": [
+    {"name": "Elliot", "cli": "claude", "model": "haiku", "workspace": "/path/to/a/project"},
+    {"name": "Mina", "cli": "codex", "workspace": "/path/to/notes", "access": "chat", "instructions": "Answer briefly."}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | What you call it. Needed |
+| `workspace` | The folder it works in. Needed |
+| `cli` | `claude` (default), `codex` or `opencode` |
+| `access` | `workspace` (default) or `chat` |
+| `model`, `effort`, `instructions` | Optional |
+
+| Access | Allows |
+|---|---|
+| `workspace` | Read, change and run things in the workspace, and use the web, inside the operating system's sandbox |
+| `chat` | File tools in the workspace only: no shell and no web. Codex keeps a sandboxed shell |
+
+The sandbox is Seatbelt on macOS and bubblewrap on Linux, where it limits files but not which hosts an agent can reach. Without a sandbox, agents do not start. `"allow_unsandboxed": true` overrides that, and is not recommended: a misheard sentence could then change anything that you can.
+
+Anyone who can speak to the app can make these agents act, so choose workspaces with that in mind.
 
 ## Let runners connect
 
@@ -21,3 +81,27 @@ Traffic is encrypted, and a runner needs a key, on every one of them. Do not for
 - **Windows** asks on first use. Allow private networks only. If a tailnet connection is still refused, Tailscale's interface may count as public: allow TCP port 47800 from `100.64.0.0/10`.
 - **Linux** does not ask. With `ufw`: `sudo ufw allow in on tailscale0 to any port 47800 proto tcp`.
 - With **Tailscale access rules**, allow the runner's computer to reach TCP port 47800 on the app's computer.
+
+## Files
+
+They are in `~/Library/Application Support/shotcaller-runner` on macOS and `~/.config/shotcaller-runner` on Linux. `--dir <folder>` chooses another. Agents can't read this folder.
+
+| File | Content |
+|---|---|
+| `pairing.json` | The app's address and fingerprint, and the key. Only you may read it. Never copy it to another computer: pair that one instead |
+| `runner.json` | The agents |
+| `runner.log`, `runner.log.old` | When it connected and what went wrong, at most 1 MB each. No requests, answers or keys |
+| `status.json` | For the `status` command |
+| `state/` | Session ids, and answers that the app has not confirmed: for at most 7 days and 10 MiB |
+
+## When something is wrong
+
+Start with `shotcaller-runner doctor`.
+
+- **The app can't be reached.** Is it open, and does its computer have the address it listens on? Check the firewall. If the address changed, use `address`.
+- **The certificate is not the app's.** Another program may answer at that address. If the app's settings folder was deleted, it has a new certificate: pair again.
+- **The app refused the key.** The runner was removed in the app. Pair again; the service notices by itself.
+- **The app and the runner do not work together.** One of them is too old. The message says which to update. After updating the runner's program, run `restart`. If you updated the app, the runner tries again within 10 minutes.
+- **A request is marked as unknown.** The runner stopped while the agent worked. Look at what was done before you ask again.
+
+To stop using a computer, remove its runner in the app, which ends its key at once. Then run `shotcaller-runner remove` there and delete the folder above.

@@ -33,6 +33,10 @@ const (
 // Runner runs agents for the app. Runs go on while the connection is down, and
 // their results stay on disk until the app confirms them.
 type Runner struct {
+	// OnState, if set before Connect, is told when the connection comes and
+	// goes, and why it went.
+	OnState func(connected bool, why error)
+
 	cfg      Config
 	hide     []string
 	stateDir string
@@ -172,6 +176,7 @@ func (r *Runner) Connect(ctx context.Context, app App) error {
 
 	const first, longest = 250 * time.Millisecond, 10 * time.Second
 	wait := first
+	said := ""
 	for {
 		start := time.Now()
 		attempt, cancel := context.WithCancel(ctx)
@@ -183,10 +188,17 @@ func (r *Runner) Connect(ctx context.Context, app App) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if errors.Is(err, errRefused) || websocket.CloseStatus(err) == protocol.CloseIncompatible {
+		if status := (websocket.CloseError{}); errors.As(err, &status) && status.Code == protocol.CloseIncompatible {
+			err = &incompatible{status.Reason}
+		}
+		r.state(false, err)
+		if errors.As(err, new(*incompatible)) || errors.Is(err, ErrRefused) {
 			return err
 		}
-		log.Print("disconnected: ", err)
+		if err.Error() != said { // the app can be away for days
+			said = err.Error()
+			log.Print("disconnected: ", err)
+		}
 		if time.Since(start) > time.Minute {
 			wait = first
 		}
@@ -216,7 +228,19 @@ func (r *Runner) reconnect() {
 	}
 }
 
-var errRefused = errors.New("the app refused this runner's key")
+// incompatible says in the app's words what to update.
+type incompatible struct{ why string }
+
+func (e *incompatible) Error() string { return e.why }
+
+func (r *Runner) state(connected bool, why error) {
+	if r.OnState != nil {
+		r.OnState(connected, why)
+	}
+}
+
+// ErrRefused means that the app does not know the key.
+var ErrRefused = errors.New("the app refused this runner's key")
 
 func (r *Runner) connect(ctx context.Context, app App) error {
 	dial, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -224,7 +248,7 @@ func (r *Runner) connect(ctx context.Context, app App) error {
 	ws, res, err := websocket.Dial(dial, app.URL, &websocket.DialOptions{HTTPClient: app.Client, HTTPHeader: http.Header{"Authorization": {"Bearer " + app.Key}}})
 	if err != nil {
 		if res != nil && res.StatusCode == http.StatusUnauthorized {
-			return errRefused
+			return ErrRefused
 		}
 		return err
 	}
@@ -251,6 +275,7 @@ func (r *Runner) connect(ctx context.Context, app App) error {
 	}
 	r.link = link
 	r.mu.Unlock()
+	r.state(true, nil)
 	defer func() {
 		r.mu.Lock()
 		if r.link == link {
