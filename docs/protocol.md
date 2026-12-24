@@ -4,6 +4,16 @@ A runner connects to the app, sends `hello`, and keeps the connection open. The 
 
 ## Connecting
 
+There are two listeners:
+
+| | Local runner | Runners on other computers |
+|---|---|---|
+| Address | `127.0.0.1`, a new port for each launch | Off until the owner chooses one address, or explicitly every interface. Port 47800 by default |
+| Encryption | None: it does not leave the computer | TLS 1.3 with the app's own certificate. Plain HTTP gets 400 |
+| Key | New for each launch, over standard input | From [pairing](#pairing) |
+
+The runner compares the certificate with the fingerprint from pairing on every connection, before it sends its key. It refuses an unencrypted address that is not loopback.
+
 - WebSocket at `/v1/runner`, with `Authorization: Bearer <key>`. A missing or wrong key gets HTTP 401.
 - A request with an `Origin` header gets 403, so a web page cannot connect.
 - `hello` must arrive within 5 seconds.

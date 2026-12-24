@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 type rig struct {
 	t      *testing.T
 	hub    *hub.Hub
-	url    string
+	app    App
 	steps  chan string
 	config Config
 	state  string
@@ -48,7 +48,7 @@ func newRig(t *testing.T, agents ...Agent) *rig {
 	}
 	s := httptest.NewServer(h)
 	t.Cleanup(func() { h.Close(); s.Close() })
-	g.hub, g.url = h, s.URL
+	g.hub, g.app = h, App{URL: s.URL, Key: key}
 	return g
 }
 
@@ -66,7 +66,7 @@ func (g *rig) start() (stop func()) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); _ = r.Connect(ctx, g.url, key) }()
+	go func() { defer close(done); _ = r.Connect(ctx, g.app) }()
 	g.online(true)
 	stopped := false
 	stop = func() {
@@ -314,5 +314,18 @@ func TestLive(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNeverUnencrypted(t *testing.T) {
+	r, err := New(Config{}, t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for _, url := range []string{"ws://192.0.2.1:1/v1/runner", "ws://localhost.example:1/v1/runner", "wss://192.0.2.1:1/v1/runner"} {
+		if err := r.Connect(t.Context(), App{URL: url, Key: key}); !errors.Is(err, errPlain) {
+			t.Errorf("%s: got %v", url, err)
+		}
 	}
 }

@@ -20,7 +20,8 @@ import (
 // comes with the app.
 type agents struct {
 	hub          *hub.Hub
-	paired       *pairing.Store // runners on other computers
+	remote       *remote // nil if it could not start; remoteErr says why
+	remoteErr    error
 	conversation string
 	settings     string // the local runner's settings file
 	server       *http.Server
@@ -43,31 +44,37 @@ func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id
 		}
 		onChange()
 	}
-	var err error
-	if a.paired, err = pairing.Open(filepath.Join(dir, "runners.json")); err != nil {
+	options := hub.Options{Key: key, OnChange: changed, OnStep: onStep}
+	paired, err := pairing.Open(filepath.Join(dir, "runners.json"))
+	if err == nil {
+		options.Identify, options.OnHello = paired.Identify, noteHello(paired)
+	}
+	a.remoteErr = err
+	if a.hub, err = hub.New(options); err != nil {
 		return nil, err
 	}
-	a.hub, err = hub.New(hub.Options{Key: key, OnChange: changed, OnStep: onStep, Identify: a.paired.Identify, OnHello: a.noteHello})
-	if err != nil {
-		return nil, err
+	if a.remoteErr == nil { // the local runner works without it
+		a.remote, a.remoteErr = newRemote(dir, a.hub, paired, emit)
 	}
-	a.paired.Reserved = a.names
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	socket, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
 	mux.Handle(protocol.Path, a.hub)
 	a.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = a.server.Serve(listener) }()
+	go func() { _ = a.server.Serve(socket) }()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	a.stop = cancel
 	r := &local.Runner{Bin: bin,
-		Launch: runner.Launch{URL: "ws://" + listener.Addr().String() + protocol.Path, Key: key,
+		Launch: runner.Launch{URL: "ws://" + socket.Addr().String() + protocol.Path, Key: key,
 			Config: a.settings, State: filepath.Join(dir, "runner"), Hide: hide},
 		OnProblem: func(p string) { a.setProblem(p); onChange() }}
 	go func() { defer close(a.stopped); r.Run(ctx) }()
+	if a.remote != nil {
+		a.remote.listener.Start()
+	}
 	return a, nil
 }
 
@@ -101,6 +108,9 @@ func (a *agents) status() Status {
 }
 
 func (a *agents) close() {
+	if a.remote != nil {
+		a.remote.listener.Close()
+	}
 	a.stop()
 	<-a.stopped
 	a.hub.Close()

@@ -91,12 +91,15 @@ func (r *Runner) sessionsFile() string { return filepath.Join(r.stateDir, "sessi
 
 // Connect keeps a connection to the app until ctx ends. It gives up only when
 // trying again can't help.
-func (r *Runner) Connect(ctx context.Context, url, key string) error {
+func (r *Runner) Connect(ctx context.Context, app App) error {
+	if err := app.check(); err != nil {
+		return err
+	}
 	const first, longest = 250 * time.Millisecond, 10 * time.Second
 	wait := first
 	for {
 		start := time.Now()
-		err := r.connect(ctx, url, key)
+		err := r.connect(ctx, app)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -118,10 +121,10 @@ func (r *Runner) Connect(ctx context.Context, url, key string) error {
 
 var errRefused = errors.New("the app refused this runner's key")
 
-func (r *Runner) connect(ctx context.Context, url, key string) error {
+func (r *Runner) connect(ctx context.Context, app App) error {
 	dial, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	ws, res, err := websocket.Dial(dial, url, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + key}}})
+	ws, res, err := websocket.Dial(dial, app.URL, &websocket.DialOptions{HTTPClient: app.Client, HTTPHeader: http.Header{"Authorization": {"Bearer " + app.Key}}})
 	if err != nil {
 		if res != nil && res.StatusCode == http.StatusUnauthorized {
 			return errRefused

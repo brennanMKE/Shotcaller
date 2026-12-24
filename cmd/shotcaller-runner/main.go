@@ -48,5 +48,5 @@ func run() error {
 		_, _ = io.Copy(io.Discard, in)
 		stop()
 	}()
-	return r.Connect(ctx, launch.URL, launch.Key)
+	return r.Connect(ctx, runner.App{URL: launch.URL, Key: launch.Key})
 }

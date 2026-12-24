@@ -320,6 +320,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, slots chan struct{},
 	}
 	link := protocol.NewLink(ws, h.opt.Timing)
 	defer link.Close()
+	defer context.AfterFunc(r.Context(), link.Close)() // the server is closing
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()

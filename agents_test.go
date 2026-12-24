@@ -10,17 +10,24 @@ import (
 	"time"
 )
 
-// testAgents builds and starts the real runner with the given settings.
-func testAgents(t *testing.T, settings string) *agents {
+// buildRunner builds the real runner in a new folder.
+func buildRunner(t *testing.T) (bin, dir string) {
 	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "shotcaller-runner")
+	dir = t.TempDir()
+	bin = filepath.Join(dir, "shotcaller-runner")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
 	if out, err := exec.Command("go", "build", "-o", bin, "./cmd/shotcaller-runner").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	return bin, dir
+}
+
+// testAgents builds and starts the real runner with the given settings.
+func testAgents(t *testing.T, settings string) *agents {
+	t.Helper()
+	bin, dir := buildRunner(t)
 	if err := os.WriteFile(filepath.Join(dir, "runner.json"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
