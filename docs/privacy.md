@@ -29,7 +29,7 @@ Inside its folder an agent can change and delete files and run commands without 
 
 Limits of the sandbox:
 
-- On macOS an agent reaches only its provider's internet addresses, and other programs on the same computer.
+- On macOS an agent reaches only its provider's internet addresses, and other programs on the same computer. You can let the app ask you before other sites, one by one ([runner.md](runner.md#other-sites)). A site you allow can receive anything the agent can read.
 - On Linux the sandbox limits files but not the network.
 - On Windows there is no sandbox, so agents don't run there unless the owner overrides that. Don't.
 
