@@ -17,3 +17,14 @@ test("odd input stays text", () => {
   assert.deepEqual(read(""), []);
   assert.ok(parse("*".repeat(5000) + "a" + "`".repeat(5000)).length); // and quickly
 });
+
+test("marks without an end don't take long", () => {
+  const start = performance.now();
+  for (const mark of ["[", "**a ", "*a ", "`", "` ``", "[a](", "# ", "#", " #"]) parse(mark.repeat(128_000 / mark.length));
+  parse(`# a${" ".repeat(128_000)}b`);
+  assert.ok(performance.now() - start < 3000, `${performance.now() - start} ms`);
+});
+
+test("only the marks that end a heading go", () => {
+  assert.deepEqual(["# One ##", "## C#", "# Two"].map((h) => parse(h)[0].parts[0].text), ["One", "C#", "Two"]);
+});

@@ -41,6 +41,8 @@ const talk = new Conversation({
   onEnd: (run, took) => {
     if (took > longWork && settings.current?.notify) call("Notify", run.to.agent, run.state === "done").catch(() => {});
   },
+  onAway: () => showWaiting(),
+  elsewhere: () => atWork,
 });
 
 const settings = setUpSettings({
@@ -53,7 +55,11 @@ const settings = setUpSettings({
     draw();
   },
   onAgents: () => drawGuide(),
-  onHistoryDeleted: () => { for (const a of everyAgent()) talk.show(a); },
+  onTest: (name, ok) => {
+    works[name] = ok;
+    drawGuide();
+  },
+  onHistoryDeleted: () => talk.remove(),
 });
 const past = setUpHistory({
   call,
@@ -61,11 +67,12 @@ const past = setUpHistory({
     restore(c);
     go("talk");
   },
-  onDeleted: (c) => talk.show(agentOf(c)),
+  onDeleted: (ids) => talk.remove(ids),
 });
 
 // History names the runner. The page uses its id, because a name can be reused.
-const agentOf = (c) => ({runner: agents.runners.find((r) => r.name === c.runner)?.id ?? c.runner, agent: c.agent});
+// Until the runner connects, only its name is known.
+const agentOf = (c) => ({runner: agents.runners.find((r) => r.id === c.runner || r.name === c.runner)?.id ?? c.runner, agent: c.agent});
 const runnerName = (id) => agents.runners.find((r) => r.id === id)?.name ?? id;
 
 function restore(c) {
@@ -84,6 +91,7 @@ async function showApprovals() {
   if (settings.current?.notify) call("NotifyApproval", fresh[0].agent).catch(() => {});
 }
 
+let atWork = []; // ids of earlier requests that may still be running
 let announced = null; // answers that were waiting and have been mentioned
 
 async function showWaiting() {
@@ -93,12 +101,15 @@ async function showWaiting() {
     speaker.say({text: phrase($("language").value || "en", "ready"), kind: "notice", fixed: true});
   }
   announced = ready;
+  atWork = items.filter((w) => w.state === "working" || w.state === "away").map((w) => w.id);
+  for (const run of talk.runs) if (run.state === "away" && !atWork.includes(run.id)) run.state = "apart";
+  draw();
 }
 
 function selectAgent(agent) {
-  if (!everyAgent().some((a) => optionValue(a) === optionValue(agent))) return;
-  $("agent").value = optionValue(agent);
-  localStorage.setItem("agent", $("agent").value);
+  wanted = {runner: agent.runner, agent: agent.agent};
+  localStorage.setItem("agent", optionValue(wanted));
+  drawAgents();
 }
 
 // Opens a view, and a section of it.
@@ -147,14 +158,28 @@ function draw() {
   $("new").disabled = !chosen() || talk.active.some((r) => optionValue(r.to) === $("agent").value);
   $("quiet").disabled = !speaker.speaking;
   $("again").hidden = !talk.silenced;
-  $("stop").disabled = !talk.active.some((r) => r.state === "working");
+  $("stop").disabled = !talk.stoppable.length;
+  $("doubted").hidden = !talk.doubted;
+  $("doubted-text").textContent = `Heard “${talk.doubted}”, which the app had just said itself.`;
   $("send").disabled = checking || !chosen()?.online;
   $("check").disabled = checking || Boolean(talk.active.length) || speaker.speaking;
   drawChoice();
   drawLog();
   const state = {phase, micOn: talk.microphone === "on", speaking: speaker.speaking, working: !$("stop").disabled};
   if (pageState === (pageState = JSON.stringify(state))) return;
-  call("SetState", state).catch(() => {});
+  showState();
+}
+
+// One at a time, because calls made together can arrive in any order.
+let showing = false;
+async function showState() {
+  if (showing) return;
+  showing = true;
+  for (let shown = ""; shown !== pageState;) {
+    shown = pageState;
+    await call("SetState", JSON.parse(shown)).catch(() => {});
+  }
+  showing = false;
 }
 
 let drawnChoice = null;
@@ -193,6 +218,7 @@ function drawLog() {
     const waits = talk.waiting(run);
     const text = run.answer ?? (run.state === "failed" ? run.error || "It failed." : run.state === "stopped" ? "Stopped." :
       run.state === "away" ? "The connection was lost. The answer will appear above when it is back." :
+      run.state === "apart" ? "The connection was lost, so this went on under Earlier requests." :
       run.delivery === "steered" ? "Added to the request before it." : waits ? "Waiting for the request before it." : "");
     if (row.text !== text) {
       row.text = text;
@@ -219,22 +245,43 @@ function everyAgent() {
   return agents.runners.flatMap((r) => (r.agents ?? []).map((a) => ({runner: r.id, runnerName: r.name, agent: a.name, cli: a.cli, online: r.online})));
 }
 
+// The agent that requests go to. One that is not connected stays chosen, so
+// that nothing goes to another agent instead.
 function chosen() {
-  return everyAgent().find((a) => optionValue(a) === $("agent").value);
+  if (!$("agent").value) return undefined;
+  return everyAgent().find((a) => optionValue(a) === $("agent").value) ?? {...wanted, runnerName: runnerName(wanted.runner), online: false};
+}
+
+let wanted = null; // the agent that a person chose last
+try {
+  const [runner, agent] = JSON.parse(localStorage.getItem("agent"));
+  wanted = {runner, agent};
+} catch { /* nothing was chosen yet */ }
+
+function drawAgents() {
+  const all = everyAgent();
+  const options = all.map((a) => new Option(`${a.agent} on ${a.runnerName} (${a.cli}${a.online ? "" : ", offline"})`, optionValue(a)));
+  if (wanted) wanted = agentOf(wanted);
+  const value = wanted && optionValue(wanted);
+  if (wanted && !options.some((o) => o.value === value)) {
+    // A runner that is connected has no such agent any more.
+    if (agents.runners.some((r) => r.id === wanted.runner && r.online)) wanted = null;
+    else options.push(new Option(`${wanted.agent} (not connected)`, value));
+  }
+  $("agent").replaceChildren(...options);
+  if (wanted) $("agent").value = value;
+  $("agent").disabled = !options.length;
+  return all.length;
 }
 
 async function showAgents() {
   agents = await call("Agents");
-  const before = $("agent").value || localStorage.getItem("agent");
-  const options = everyAgent().map((a) => Object.assign(document.createElement("option"),
-    {value: optionValue(a), textContent: `${a.agent} on ${a.runnerName} (${a.cli}${a.online ? "" : ", offline"})`}));
-  $("agent").replaceChildren(...options);
-  if (options.some((o) => o.value === before)) $("agent").value = before;
-  $("agent").disabled = !options.length;
+  for (const run of talk.runs) run.to = agentOf(run.to);
+  const count = drawAgents();
   const online = agents.runners.some((r) => r.online);
   let note = "";
   if (agents.problem) note = agents.problem;
-  else if (online && !options.length) note = "No agent is set up. Add one in Settings.";
+  else if (online && !count) note = "No agent is set up. Add one in Settings.";
   else if (!online) note = "Starting the runner…";
   $("agents").textContent = note;
   $("agents").toggleAttribute("data-error", Boolean(agents.problem));
@@ -267,16 +314,17 @@ function drawGuide() {
 }
 
 async function testServers() {
-  for (const name of ["earshot", "mouthpiece"]) works[name] = await settings.test(name);
-  drawGuide();
+  for (const name of ["earshot", "mouthpiece"]) await settings.test(name);
 }
 
 const listener = new Listener({
-  open: (onBlock) => openMicrophone(onBlock, {device: settings.current?.microphone}),
-  onTurn: (blocks, sampleRate) => talk.turn(async () =>
-    (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text),
+  open: (onBlock) => openMicrophone(onBlock, {device: settings.current?.microphone, onLost: microphoneLost}),
+  onTurn: (blocks, sampleRate) => {
+    problem = "";
+    talk.turn(async () => (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text);
+  },
   onHearing: (on) => talk.hear(on),
-  deaf: () => mode() === "speakers" && speaker.speaking,
+  deaf: () => mode() === "speakers" && speaker.sounding,
   silence: () => (settings.current?.pause_ms ?? 1200) / 1000,
 });
 // What an open microphone depends on.
@@ -295,7 +343,13 @@ async function openWith(start) {
   }
 }
 
+function microphoneLost() {
+  stopListening();
+  fail("The microphone stopped. Check that it is connected, and start listening again.");
+}
+
 function stopListening() {
+  pressed = latched = false;
   listener.stop();
   talk.set({microphone: "off"});
 }
@@ -319,7 +373,10 @@ function toggleListening() {
   else openWith(() => listener.start());
 }
 
-$("listen").addEventListener("click", () => { if (mode() !== "hold") toggleListening(); });
+$("listen").addEventListener("click", (event) => {
+  if (mode() !== "hold") toggleListening();
+  else if (!event.detail) actions.talk(); // not a pointer: a screen reader, or the Return key
+});
 $("listen").addEventListener("pointerdown", (event) => {
   if (mode() !== "hold" || event.button) return;
   $("listen").setPointerCapture?.(event.pointerId);
@@ -334,7 +391,7 @@ addEventListener("keydown", (event) => {
   if (!event.repeat) press();
 });
 addEventListener("keyup", (event) => {
-  if (event.code !== "Space" || !pressed) return;
+  if (event.code !== "Space" || !pressed || latched) return;
   event.preventDefault();
   release();
 });
@@ -367,9 +424,11 @@ $("discard").addEventListener("click", () => {
 });
 $("quiet").addEventListener("click", () => talk.stopSpeaking());
 $("again").addEventListener("click", () => talk.sayAgain());
+$("send-doubted").addEventListener("click", () => talk.sendDoubted());
 $("stop").addEventListener("click", () => talk.stopAgents());
 $("agent").addEventListener("change", () => {
-  localStorage.setItem("agent", $("agent").value);
+  const [runner, agent] = JSON.parse($("agent").value);
+  selectAgent({runner, agent});
   drawGuide();
   draw();
 });

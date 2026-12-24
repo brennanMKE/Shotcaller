@@ -13,7 +13,7 @@ Shotcaller has no server of its own, no account, and sends no statistics. It tal
 
 **The microphone** is on only while the app says so, on the page and in the tray icon. While it is on, sound is examined on this computer, and only what sounds like speech is sent to Earshot. That includes other people in the room.
 
-**History** is the file `history.db` in the app's settings folder, readable only by you and not encrypted. You can turn it off, limit how long it is kept, or delete it in Settings. Claude Code, Codex and OpenCode keep their own records, which Shotcaller does not delete.
+**History** is the file `history.db` in the app's settings folder, readable only by you and not encrypted. You can turn it off (a request that is running then keeps its text, but its answer is not stored), limit how long it is kept, or delete it in Settings. Claude Code, Codex and OpenCode keep their own records, which Shotcaller does not delete.
 
 **Tokens** for the speech servers are kept in the system's keychain or in a file that you name. On Linux a file is safer, because agents can reach the keychain there.
 

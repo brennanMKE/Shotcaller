@@ -8,8 +8,8 @@ const servers = {
 };
 
 // onChange(settings) follows every change. busy(runner) says whether requests
-// are running there.
-export function setUpSettings({call, onChange, onAgents, onHistoryDeleted, busy}) {
+// are running there. onTest(name, ok) follows each test of a server.
+export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDeleted, busy}) {
   let settings = null;
   let local = null; // the agents on this computer
   let editing = ""; // the agent in the form; empty for a new one
@@ -85,14 +85,20 @@ export function setUpSettings({call, onChange, onAgents, onHistoryDeleted, busy}
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!await save({[name]: typed(name)})) return;
+        drawAddresses(name);
         $(`${name}-token`).value = "";
         test(name);
       });
     }
     const server = settings[name];
-    if (document.activeElement !== $(`${name}-urls`)) $(`${name}-urls`).value = server.urls.join("\n");
+    if ($(`${name}-urls`).value === ($(`${name}-urls`).dataset.drawn ?? "")) drawAddresses(name); // nothing typed
     $(`${name}-saved`).textContent = {file: `The token is in ${server.token_file}`, keychain: "A token is in the keychain."}[server.token_in] ?? "No token is saved.";
     $(`${name}-remove`).hidden = !server.token_in;
+  }
+
+  function drawAddresses(name) {
+    $(`${name}-urls`).value = settings[name].urls.join("\n");
+    $(`${name}-urls`).dataset.drawn = $(`${name}-urls`).value;
   }
 
   const typed = (name) => ({
@@ -106,9 +112,11 @@ export function setUpSettings({call, onChange, onAgents, onHistoryDeleted, busy}
     try {
       await call("TestServer", name, typed(name));
       report(`${name}-status`, "It works.", "good");
+      onTest(name, true);
       return true;
     } catch (error) {
       report(`${name}-status`, describe(error), "error");
+      onTest(name, false);
       return false;
     }
   }

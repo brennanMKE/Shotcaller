@@ -16,6 +16,9 @@ export class Speaker {
 
   get speaking() { return Boolean(this.current); }
 
+  // Whether there is sound now, and not only a clip on its way.
+  get sounding() { return Boolean(this.current?.sound); }
+
   // item is {text, from, fixed, fresh, onSound}. from is the sentence to begin
   // with, fixed keeps the clips, and fresh() says whether it is still worth
   // saying when its turn comes. Resolves to "done", "stopped" or "dropped".
@@ -82,14 +85,17 @@ export class Speaker {
     const mine = () => this.current === now;
     this.onChange();
     let coming = this.#clip(item, now.index);
+    let failures = 0;
     for (; now.index < item.parts.length; now.index++) {
       const result = await coming;
       if (!mine()) return;
       coming = this.#clip(item, now.index + 1);
       if (result.error) {
         this.onError(result.error);
+        if (++failures === 2) break; // the server is gone
         continue;
       }
+      failures = 0;
       try {
         const sound = await this.play(result.clip);
         if (!mine()) return sound.stop();

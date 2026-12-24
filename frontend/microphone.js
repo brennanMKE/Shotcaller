@@ -16,7 +16,8 @@ export async function audioContext() {
 }
 
 // Starts capture and calls onBlock with mono samples until stop() is called.
-export async function openMicrophone(onBlock, {echoCancellation = true, device = ""} = {}) {
+// onLost() is called if the microphone ends by itself.
+export async function openMicrophone(onBlock, {echoCancellation = true, device = "", onLost = () => {}} = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This web view has no microphone support");
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1,
@@ -27,13 +28,22 @@ export async function openMicrophone(onBlock, {echoCancellation = true, device =
     const ctx = await audioContext();
     const source = ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ctx, "capture", {numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit"});
-    node.port.onmessage = (event) => onBlock(event.data);
+    // Not every web view says that a microphone is gone. Samples come all the
+    // time, also in silence, so their absence says it too. Counting the checks
+    // leaves out the time that the computer slept.
+    let checks = 0;
+    node.port.onmessage = (event) => { checks = 0; onBlock(event.data); };
+    const watch = setInterval(() => { if (++checks > 3) lost(); }, 1000);
+    const lost = () => { clearInterval(watch); onLost(); };
     source.connect(node);
     const track = stream.getAudioTracks()[0];
+    track.onended = lost;
     return {
       sampleRate: ctx.sampleRate,
       settings: track.getSettings(),
       stop() {
+        clearInterval(watch);
+        track.onended = null;
         node.port.onmessage = null;
         source.disconnect();
         release();

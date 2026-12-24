@@ -111,9 +111,11 @@ export function setUpRunners({call}) {
 
   // The data of a "pairing" event.
   function paired({state, runner}) {
+    if (state !== "paired") {
+      return report("runners-status", "A computer sent wrong codes, so it is refused until the next code. If it is yours, cancel and pair again.", "error");
+    }
     closeCode();
-    if (state === "paired") report("runners-status", `${runner.name} is paired.`, "good");
-    else report("runners-status", "Someone tried wrong codes, so the code no longer works. Make a new one.", "error");
+    report("runners-status", `${runner.name} is paired.`, "good");
     load();
   }
 

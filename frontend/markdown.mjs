@@ -21,11 +21,11 @@ export function parse(source) {
       blocks.push({type: "code", text: code.join("\n")});
       continue;
     }
-    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*$/);
+    const heading = line.match(/^#{1,6}\s+(\S.*)$/);
     const item = line.match(/^\s*(?:[-*+]|(\d{1,9})[.)])\s+(.*)$/);
     if (heading) {
       flush();
-      blocks.push({type: "heading", parts: inline(heading[1])});
+      blocks.push({type: "heading", parts: inline(withoutMarks(heading[1]))});
     } else if (item) {
       flush();
       const ordered = item[1] !== undefined;
@@ -50,12 +50,21 @@ export function parse(source) {
   return blocks;
 }
 
-// Returns parts: {type: "text" | "code" | "strong" | "em", text}.
+// Takes off the # that may end a heading.
+function withoutMarks(text) {
+  text = text.trimEnd();
+  let end = text.length;
+  while (text[end - 1] === "#") end--;
+  return end < text.length && /\s/.test(text[end - 1] ?? " ") ? text.slice(0, end).trimEnd() : text;
+}
+
+// The lengths are limited, because an answer full of marks without an end would
+// otherwise take minutes. Returns parts: {type: "text" | "code" | "strong" | "em", text}.
 function inline(text) {
   const parts = [];
   let last = 0;
   const add = (type, t) => { if (t) parts.push({type, text: t}); };
-  for (const m of text.matchAll(/(`+)(.+?)\1(?!`)|\*\*(\S(?:.*?\S)?)\*\*|(?<![\w*])\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])|\[([^\]\n]+)\]\(([^)\s]+)\)/gs)) {
+  for (const m of text.matchAll(/(?<!`)(`{1,9})(?!`)(.{1,500}?)(?<!`)\1(?!`)|\*\*(\S(?:.{0,500}?\S)?)\*\*|(?<![\w*])\*([^\s*](?:[^*]{0,500}[^\s*])?)\*(?![\w*])|\[([^\[\]\n]{1,500})\]\(([^)\s]{1,2000})\)/gs)) {
     add("text", text.slice(last, m.index));
     if (m[2] !== undefined) add("code", m[2].trim() || m[2]);
     else if (m[3] !== undefined) add("strong", m[3]);

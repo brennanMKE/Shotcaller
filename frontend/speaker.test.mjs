@@ -125,3 +125,10 @@ test("stale items are dropped and fixed phrases are made once", async () => {
   r.speaker.say({text: A, fixed: true}); await settle();
   assert.deepEqual([r.made, r.played], [[A], [A, A]]);
 });
+
+test("a server that is gone is not asked for every sentence", async () => {
+  const errors = [];
+  const speaker = new Speaker({synth: async () => { throw new Error("gone"); }, play: async () => {}, onError: (e) => errors.push(e)});
+  assert.equal(await speaker.say({text: `${A} ${B} ${C} ${A} ${B}`}), "done");
+  assert.equal(errors.length, 2);
+});

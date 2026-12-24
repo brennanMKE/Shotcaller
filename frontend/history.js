@@ -3,8 +3,8 @@ import {$, button, confirm, describe, element, report} from "./ui.js";
 
 const page = 30;
 
-// open(transcript) shows a conversation to go on with. onDeleted() is called
-// after something was deleted.
+// open(transcript) shows a conversation to go on with. onDeleted(ids) follows a
+// deletion, with the ids of its requests.
 export function setUpHistory({call, open, onDeleted}) {
   let count = 0, asked = 0;
 
@@ -40,10 +40,11 @@ export function setUpHistory({call, open, onDeleted}) {
       button("Delete", async () => {
         if (!await confirm("Delete this conversation?", "Delete")) return;
         try {
+          const {items} = await call("Conversation", c.id);
           await call("DeleteConversation", c.id);
           item.remove();
           count--;
-          onDeleted(c);
+          onDeleted(items.map((t) => t.id));
         } catch (error) {
           report("history-status", describe(error), "error");
         }

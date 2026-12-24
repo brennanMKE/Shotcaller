@@ -18,6 +18,7 @@ const fakes = globalThis.fakes = {
       const {earshot, mouthpiece, ...rest} = c;
       Object.assign(fakes.settings, rest);
       if (earshot?.token) fakes.settings.earshot.token_in = "keychain";
+      if (mouthpiece?.urls) fakes.settings.mouthpiece.urls = mouthpiece.urls;
       if (earshot?.urls) fakes.settings.earshot.urls = earshot.urls;
       fakes.calls.push(["SaveSettings", c]);
       return structuredClone(fakes.settings);
@@ -47,13 +48,14 @@ const fakes = globalThis.fakes = {
     ContinueConversation: (id) => { fakes.calls.push(["Continue", id]); },
     NewConversation: (...a) => { fakes.calls.push(["New", ...a]); },
     DeleteConversation: (id) => { fakes.conversations = fakes.conversations.filter((c) => c.id !== id); },
-    DeleteHistory: () => { fakes.conversations = []; },
+    DeleteHistory: () => { fakes.conversations = []; }, 
     Startup: () => ({os: "test", autoCheck: false, problem: ""}),
     Agents: () => fakes.agents,
     Ask: (id, runner, agent, text) => new Promise((resolve, reject) => { fakes.runs[text] = {id, runner, agent, resolve, reject}; }),
     Interrupt: (id) => {
       const run = Object.values(fakes.runs).find((r) => r.id === id);
-      run.reject(Object.assign(new Error("the request was stopped"), {cause: {code: "interrupted"}}));
+      fakes.calls.push(["Interrupt", id]);
+      run?.reject(Object.assign(new Error("the request was stopped"), {cause: {code: "interrupted"}}));
     },
     Speak: (text) => { fakes.spoken.push(text); return btoa("sound"); },
     Transcribe: () => { const text = fakes.heard.shift(); if (text instanceof Error) throw text; return {text}; },
@@ -63,8 +65,8 @@ const fakes = globalThis.fakes = {
     const done = new Promise((resolve) => { end = () => { fakes.sound = null; resolve(); }; });
     return fakes.sound = {done, stop: end};
   },
-  openMicrophone: async (onBlock) => {
-    fakes.onBlock = onBlock;
+  openMicrophone: async (onBlock, {onLost} = {}) => {
+    Object.assign(fakes, {onBlock, onLost});
     return {sampleRate: 16000, settings: {}, stop: () => { fakes.onBlock = null; }};
   },
 };

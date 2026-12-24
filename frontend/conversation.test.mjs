@@ -291,3 +291,49 @@ test("a late answer is shown and not read out", async () => {
   await r.finish(); await say(r, "Say that again."); await settle();
   assert.equal(r.played.at(-1), "Old news.");
 });
+
+test("a stop reaches requests without a connection", async () => {
+  const r = rig();
+  let elsewhere = [];
+  r.talk.elsewhere = () => elsewhere;
+  r.talk.say("Build it");
+  r.runs[1].reject(failure("lost", "away")); await settle(); await r.finish();
+  elsewhere = ["old"];
+  assert.deepEqual(r.talk.stoppable, ["1", "old"]);
+  r.talk.say("stop", {spoken: true}); await settle();
+  assert.deepEqual([r.interrupted, r.played.at(-1), r.talk.runs[0].state], [["1", "old"], "Stopped.", "stopped"]);
+});
+
+test("words like the app's own can still be sent, and commands always count", async () => {
+  const r = rig();
+  r.talk.say("Clean up"); await r.answer(1, "Should I delete the file or keep it?");
+  await r.talk.turn(async () => "Keep it."); await settle();
+  assert.deepEqual([r.talk.doubted, r.talk.runs.length, r.played.length], ["Keep it.", 1, 2]);
+  r.talk.sendDoubted(); await settle();
+  assert.deepEqual([r.talk.doubted, r.talk.runs.at(-1).text], ["", "Keep it."]);
+  await r.answer(2, "Say stop to end it.");
+  r.talk.say("More");
+  await r.talk.turn(async () => "Stop."); await settle();
+  assert.deepEqual(r.interrupted, ["3"]);
+});
+
+test("a noise keeps the turn that waits to be tried again", async () => {
+  const r = rig();
+  let works = false;
+  await r.talk.turn(async () => { if (!works) throw failure("Earshot is busy", "busy"); return "Hello"; });
+  await r.talk.turn(async () => { throw failure("nothing", "no_speech"); });
+  assert.deepEqual([r.talk.problem, Boolean(r.talk.unheard)], ["Earshot is busy", true]);
+  works = true;
+  await r.talk.retry();
+  assert.deepEqual([r.talk.runs.at(-1).text, r.talk.problem, r.talk.unheard], ["Hello", "", null]);
+});
+
+test("deleted answers are not said again", async () => {
+  const r = rig();
+  r.talk.say("One"); await r.answer(1); await r.finish();
+  r.talk.say("Two"); await r.answer(2); await r.finish();
+  r.talk.remove(["1"]);
+  assert.deepEqual([r.talk.runs.map((x) => x.id), r.talk.last.id], [["2"], "2"]);
+  r.talk.remove();
+  assert.deepEqual([r.talk.runs, r.talk.last], [[], null]);
+});

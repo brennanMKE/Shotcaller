@@ -13,11 +13,13 @@ export const sameAgent = (a, b) => a?.runner === b?.runner && a?.agent === b?.ag
 export class Conversation {
   // ask(run) gives a promise of {spoken, full}; interrupt(id) stops a run.
   // onEnd(run, milliseconds) follows every run that was not stopped.
+  // onAway(run) follows one whose runner stayed away; elsewhere() gives the ids
+  // of such runs that may still be at work.
   // agents() lists {runner, agent, online}, and selected() is one of them.
-  constructor({speaker, ask, interrupt, agents = () => [], selected = () => null, select = () => {}, chime = () => {}, onChange = () => {}, onEnd = () => {},
+  constructor({speaker, ask, interrupt, agents = () => [], selected = () => null, select = () => {}, chime = () => {}, onChange = () => {}, onEnd = () => {}, onAway = () => {}, elsewhere = () => [],
     options = {progress: true}, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id),
     now = () => performance.now(), newID = () => crypto.randomUUID()}) {
-    Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, onEnd, options, setTimer, clearTimer, now, newID});
+    Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, onEnd, onAway, elsewhere, options, setTimer, clearTimer, now, newID});
     this.microphone = "off"; // off, waiting, on
     this.hearing = false;
     this.finishing = 0; // turns that are being transcribed
@@ -28,9 +30,15 @@ export class Conversation {
     this.choice = null; // {agents, text}: which agent is a request for?
     this.problem = "";
     this.unheard = null; // a turn that could not be transcribed: transcribe() again
+    this.doubted = ""; // words that may be the app's own voice, or the person's
   }
 
   get active() { return this.runs.filter((r) => r.state === "working" || r.state === "stopping"); }
+
+  // Runs that a stop reaches, also those without a connection.
+  get stoppable() {
+    return [...new Set([...this.active.filter((r) => r.state === "working").reverse(), ...this.runs.filter((r) => r.state === "away")].map((r) => r.id).concat(this.elsewhere()))];
+  }
 
   get phase() {
     if (this.hearing) return "hearing";
@@ -70,8 +78,8 @@ export class Conversation {
     const start = this.now();
     this.hearing = false;
     this.finishing++;
-    this.problem = "";
-    this.unheard = null;
+    const before = this.unheard && this.problem;
+    this.problem = this.doubted = "";
     this.speaker.pause();
     this.onChange();
     const text = transcribe();
@@ -79,8 +87,12 @@ export class Conversation {
     return this.turns = this.turns.then(async () => {
       try {
         const heard = (await text).trim();
-        // Only a turn that cut the app's voice can hold its words.
-        if (heard && !(this.speaker.cut && isEcho(heard, this.speaker.recent.join(" ")))) {
+        // Only a turn that cut the app's voice can hold its words. The person
+        // may have used the same ones, so they can still be sent.
+        if (heard && !command(heard) && this.speaker.cut && isEcho(heard, this.speaker.recent.at(-1) ?? "")) {
+          this.doubted = heard;
+        } else if (heard) {
+          this.unheard = null;
           const cut = this.speaker.dropCut();
           if (cut?.kind === "answer") this.silenced = true;
           this.say(heard, {spoken: true, heard: this.now() - start});
@@ -91,6 +103,7 @@ export class Conversation {
           this.unheard = transcribe;
         }
       }
+      if (this.unheard && !this.problem) this.problem = before; // it was only a noise
       this.finishing--;
       this.#rest();
       this.onChange();
@@ -99,21 +112,30 @@ export class Conversation {
 
   // Transcribes the last failed turn again, or forgets it.
   retry() {
-    if (this.unheard) return this.turn(this.unheard);
+    const again = this.unheard;
+    this.unheard = null;
+    if (again) return this.turn(again);
   }
 
   forget() {
     this.set({unheard: null, problem: ""});
   }
 
+  // Sends words that seemed to be the app's own.
+  sendDoubted() {
+    const text = this.doubted;
+    this.stopSpeaking();
+    if (text) this.say(text);
+  }
+
   // Does what a person said or typed: a command, or a request to an agent.
   say(text, {spoken = false, heard = 0} = {}) {
-    this.problem = "";
+    this.problem = this.doubted = "";
     this.choice = null;
     const tell = (key, name) => this.speaker.say({text: phrase(language(text), key, name), kind: "notice"});
     switch (command(text)) {
       case "stop agent": {
-        const running = this.active.length > 0;
+        const running = this.active.length + this.stoppable.length > 0;
         this.stopSpeaking();
         this.stopAgents();
         if (spoken) tell(running ? "stopped" : "nothing");
@@ -189,6 +211,7 @@ export class Conversation {
         this.#end(run, code === "interrupted" ? "stopped" : code === "away" ? "away" : "failed");
         run.error = error?.message || String(error);
         if (run.state === "failed") this.onEnd(run, this.now() - start);
+        if (run.state === "away") this.onAway(run);
         const why = run.state === "stopped" ? "stopped" : ["offline", "away"].includes(code) ? code : "failed";
         this.speaker.say({text: phrase(run.language, why), kind: "notice", fixed: true});
       }
@@ -202,6 +225,19 @@ export class Conversation {
       state: {completed: "done", failed: "failed"}[t.status] ?? "stopped", error: t.error, answer: t.status === "completed" ? t.full : undefined, spoken: t.spoken}));
     const active = this.active;
     this.runs = [...this.runs.filter((r) => !sameAgent(r.to, to)), ...past.filter((p) => !active.some((a) => a.id === p.id)), ...active.filter((r) => sameAgent(r.to, to))];
+    this.onChange();
+  }
+
+  // Forgets runs whose conversation was deleted; without ids, all of them.
+  remove(ids = null) {
+    const gone = (r) => !this.active.includes(r) && (!ids || ids.includes(r.id));
+    this.speaker.stop((item) => item.run && gone(item.run));
+    if (this.last && gone(this.last)) {
+      this.last = null;
+      this.silenced = false;
+      this.speaker.recent = [];
+    }
+    this.runs = this.runs.filter((r) => !gone(r));
     this.onChange();
   }
 
@@ -243,6 +279,13 @@ export class Conversation {
       this.clearTimer(run.timer);
       this.speaker.stop((item) => item.run === run);
       this.interrupt(run.id);
+    }
+    const active = this.active.map((r) => r.id);
+    for (const other of this.stoppable) {
+      if (active.includes(other) || (id && other !== id)) continue;
+      this.interrupt(other);
+      const run = this.runs.find((r) => r.id === other);
+      if (run) run.state = "stopped";
     }
     this.onChange();
   }

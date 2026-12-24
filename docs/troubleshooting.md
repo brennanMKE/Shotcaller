@@ -21,6 +21,10 @@ Select **Test** beside the server in Settings.
 - **The token is refused:** each server has tokens of its own. Paste it again without spaces.
 - **The address is refused:** only private and Tailscale addresses are allowed.
 
+## Settings
+
+- **The settings file has a mistake:** what is wrong gets its default, and the rest still counts. The first save keeps the old file as `config.json.bak`.
+
 ## Agents
 
 - **"No agent is set up":** add one in Settings.

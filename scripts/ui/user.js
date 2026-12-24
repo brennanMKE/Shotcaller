@@ -36,6 +36,8 @@
       equal(document.querySelector("#log strong").textContent, "old", "formatted");
       const steps = () => [...document.querySelectorAll("#steps li")].map((li) => li.hasAttribute("data-done"));
       equal(steps(), [false, false, true, true], "guide");
+      await settings.test("earshot"); works.mouthpiece = true; drawGuide();
+      equal(steps()[0], true, "servers tested");
       await click("allow");
       equal([steps()[1], text("listen"), fakes.onBlock], [true, "Start listening", null], "microphone allowed");
       await click("setup-done");
@@ -61,11 +63,12 @@
       equal([$("voice").value, text("settings-status")], ["male", "the disk is full"], "not saved");
       fakes.broken = {};
 
+      $("mouthpiece-urls").value = "http://typed.test";
       $("earshot-urls").value = " http://a.test:1 \n http://b.test:2"; $("earshot-token").value = "secret";
       $("earshot").requestSubmit(); await settle();
       equal([fakes.settings.earshot.urls, $("earshot-token").value, text("earshot-status")], [["http://a.test:1", "http://b.test:2"], "", "It works."], "server");
       equal(calls("SaveSettings"), [{earshot: {urls: ["http://a.test:1", "http://b.test:2"], token: "secret"}}], "token sent once");
-      equal([text("mouthpiece-saved"), text("mouthpiece-status")], ["No token is saved.", "mouthpiece has no address"], "the other server");
+      equal([text("mouthpiece-saved"), $("mouthpiece-urls").value], ["No token is saved.", "http://typed.test"], "the other server");
     },
     "agents on this computer": async () => {
       await click("add-agent");
@@ -111,17 +114,16 @@
     "requests that outlived a connection": async () => {
       await send("Take long");
       const {id} = fakes.runs["Take long"];
+      fakes.waiting = [{id, runner: "r1", runnerName: "Attic", agent: "Elliot", asked: "2026-12-24T01:00:00Z", state: "away"}];
       fakes.runs["Take long"].reject(Object.assign(new Error("lost"), {cause: {code: "away"}})); await settle(); await finish();
       equal(last("agent"), "The connection was lost. The answer will appear above when it is back.", "away");
-      fakes.waiting = [{id, runner: "r1", runnerName: "Attic", agent: "Elliot", asked: "2026-12-24T01:00:00Z", state: "away"}];
-      await showWaiting();
-      equal([visible("waiting"), fakes.sound], [true, null], "waits");
+      equal([visible("waiting"), fakes.sound, $("stop").disabled], [true, null, false], "waits");
       fakes.waiting = [{...fakes.waiting[0], state: "answered", answer: {spoken: "Done.", full: "It is **done**."}}];
       await showWaiting(); await settle();
       equal([document.querySelector("#waiting strong").textContent, fakes.spoken.at(-1)], ["done", "An earlier answer is ready on the screen."], "answered");
       await finish();
       document.querySelector("#waiting button").click(); await settle();
-      equal([visible("waiting"), fakes.waiting], [false, []], "dismissed");
+      equal([visible("waiting"), fakes.waiting, $("stop").disabled], [false, [], true], "dismissed");
       fakes.chimes = 0;
     },
     "an agent asks for a site": async () => {
@@ -143,6 +145,8 @@
       equal(fakes.state.micOn, true, "on");
       actions.microphone(); await settle();
       equal(fakes.state.micOn, false, "off");
+      talk.set({microphone: "on"}); talk.set({microphone: "off"}); await settle();
+      equal(fakes.state.micOn, false, "the last state wins");
     },
     "typed request, answer and replay": async () => {
       await send("How many tests are there?");
@@ -256,7 +260,26 @@
       fakes.heard.push("From another app."); await say(1, 0.2); actions.talk(); await settle();
       equal(last("you"), "From another app.", "the shortcut");
       await click("stop");
+      actions.talk(); await settle(); await key("keyup");
+      equal(Boolean(fakes.onBlock), true, "a key does not end the shortcut's recording");
+      fakes.onLost(); await settle();
+      equal([text("listen"), text("status").startsWith("The microphone stopped."), pressed], ["Hold to talk", true, false], "unplugged");
+      $("listen").click(); await settle();
+      equal(text("listen"), "Talk now", "without a pointer");
+      $("listen").click(); await settle();
       await choose("mode", "speakers");
+    },
+    "an agent whose computer connects later": async () => {
+      const {runners} = fakes.agents;
+      const attic = {...runners[0], id: "r1", name: "Attic"};
+      restore({runner: "Attic", agent: "Mina", items: [{id: "x1", request: "Shall I?", status: "completed", spoken: "Yes.", full: "Yes."}]});
+      equal([$("agent").selectedOptions[0].textContent, $("send").disabled, chosen().agent], ["Mina (not connected)", true, "Mina"], "waits for it");
+      fakes.agents.runners = [...runners, attic]; await showAgents();
+      equal([$("agent").value, talk.runs.at(-1).to.runner, $("send").disabled], [JSON.stringify(["r1", "Mina"]), "r1", false], "connected");
+      talk.remove(["x1"]);
+      await choose("agent", JSON.stringify(["local", "Elliot"]));
+      fakes.agents.runners = runners; await showAgents();
+      equal(chosen().agent, "Elliot", "back");
     },
     "no agents and an offline runner": async () => {
       const {runners} = fakes.agents;
