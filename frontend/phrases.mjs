@@ -4,6 +4,8 @@ const phrases = {
   en: {
     failed: "That didn't work. The details are on the screen.",
     offline: "That computer isn't connected.",
+    away: "I lost that computer, and the answer will come when it is back.",
+    ready: "An earlier answer is ready on the screen.",
     stopped: "Stopped.",
     nothing: "Nothing is running.",
     noAnswer: "There is nothing to repeat.",
@@ -19,6 +21,8 @@ const phrases = {
   ko: {
     failed: "잘 되지 않았어요. 자세한 내용은 화면에 있어요.",
     offline: "그 컴퓨터는 연결되어 있지 않아요.",
+    away: "그 컴퓨터와 연결이 끊어져서, 다시 연결되면 답을 보여 드릴게요.",
+    ready: "이전 요청의 답이 화면에 있어요.",
     stopped: "중지했어요.",
     nothing: "실행 중인 작업이 없어요.",
     noAnswer: "다시 말할 내용이 없어요.",

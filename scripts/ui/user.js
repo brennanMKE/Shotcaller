@@ -41,7 +41,7 @@
       await click("setup-done");
       equal([visible("guide"), fakes.settings.setup_done], [false, true], "closed");
       await click("new");
-      equal([document.querySelectorAll("#log > li").length, calls("New")], [0, ["This computer", "Elliot"]], "new conversation");
+      equal([document.querySelectorAll("#log > li").length, calls("New")], [0, ["local", "Elliot"]], "new conversation");
     },
     "settings": async () => {
       document.querySelector("[data-view=settings]").click(); await settle();
@@ -92,6 +92,37 @@
       equal([$("conversations").children.length, fakes.conversations.length], [0, 0], "deleted");
       document.querySelector("[data-view=talk]").click(); await settle();
       equal(document.querySelectorAll("#log > li").length, 0, "gone from the screen");
+    },
+    "other computers": async () => {
+      document.querySelector("[data-view=settings]").click(); await settle();
+      equal([$("runners").children.length, $("pair").disabled, $("listener").value], [1, true, ""], "closed");
+      await choose("listener", "every"); $("confirm-no").click(); await settle();
+      equal([$("listener").value, fakes.listener.listening], ["", false], "every address refused");
+      await choose("listener", "100.64.0.5");
+      equal([fakes.listener.address, $("pair").disabled, text("listener-status")], ["100.64.0.5", false, "Paired computers can connect."], "open");
+      await click("pair");
+      equal([visible("pairing"), $("pairing-code").value], [true, "shotcaller://100.64.0.5:47800/pair#code"], "code");
+      runners.paired({state: "paired", runner: {name: "Den"}}); await settle();
+      equal([visible("pairing"), $("pairing-code").value, text("runners-status")], [false, "", "Den is paired."], "paired");
+      document.querySelector("#runners button").click(); await settle(); await accept();
+      equal($("runners").children.length, 0, "removed");
+      document.querySelector("[data-view=talk]").click(); await settle();
+    },
+    "requests that outlived a connection": async () => {
+      await send("Take long");
+      const {id} = fakes.runs["Take long"];
+      fakes.runs["Take long"].reject(Object.assign(new Error("lost"), {cause: {code: "away"}})); await settle(); await finish();
+      equal(last("agent"), "The connection was lost. The answer will appear above when it is back.", "away");
+      fakes.waiting = [{id, runner: "r1", runnerName: "Attic", agent: "Elliot", asked: "2026-12-24T01:00:00Z", state: "away"}];
+      await showWaiting();
+      equal([visible("waiting"), fakes.sound], [true, null], "waits");
+      fakes.waiting = [{...fakes.waiting[0], state: "answered", answer: {spoken: "Done.", full: "It is **done**."}}];
+      await showWaiting(); await settle();
+      equal([document.querySelector("#waiting strong").textContent, fakes.spoken.at(-1)], ["done", "An earlier answer is ready on the screen."], "answered");
+      await finish();
+      document.querySelector("#waiting button").click(); await settle();
+      equal([visible("waiting"), fakes.waiting], [false, []], "dismissed");
+      fakes.chimes = 0;
     },
     "the tray": async () => {
       equal(fakes.state, {phase: "idle", micOn: false, speaking: false, working: false}, "idle");
@@ -169,12 +200,12 @@
       equal(fakes.spoken.at(-1), "From Mina. I am fine.", "announced");
       await finish();
       const {runners} = fakes.agents;
-      fakes.agents.runners = [...runners, {...runners[0], name: "Attic"}];
+      fakes.agents.runners = [...runners, {...runners[0], id: "r1", name: "Attic"}];
       await showAgents();
       await send("Mina, which one are you?");
       equal([visible("choice"), $("choices").children.length], [true, 2], "asked");
       $("choices").children[1].click(); await settle();
-      equal([visible("choice"), fakes.runs["which one are you?"].runner], [false, "Attic"], "chosen");
+      equal([visible("choice"), fakes.runs["which one are you?"].runner], [false, "r1"], "chosen");
       await click("stop");
       fakes.agents.runners = runners;
       await showAgents();

@@ -174,6 +174,11 @@ export class Conversation {
       if (!sameAgent(to, this.selected()) && this.agents().length > 1) {
         run.spoken = `${phrase(language(answer.spoken), "from", to.agent)} ${answer.spoken}`;
       }
+      if (answer.late) { // too old to read out without being asked
+        this.last = run;
+        this.speaker.say({text: phrase(run.language, "ready"), kind: "notice", fixed: true});
+        return this.onChange();
+      }
       const ready = this.now();
       this.#answer(run, () => { run.times.sound = this.now() - ready; this.onChange(); });
     } catch (error) {
@@ -181,10 +186,10 @@ export class Conversation {
         this.#end(run, "stopped");
       } else {
         const code = error?.cause?.code;
-        this.#end(run, code === "interrupted" ? "stopped" : "failed");
+        this.#end(run, code === "interrupted" ? "stopped" : code === "away" ? "away" : "failed");
         run.error = error?.message || String(error);
         if (run.state === "failed") this.onEnd(run, this.now() - start);
-        const why = run.state === "stopped" ? "stopped" : code === "offline" ? "offline" : "failed";
+        const why = run.state === "stopped" ? "stopped" : ["offline", "away"].includes(code) ? code : "failed";
         this.speaker.say({text: phrase(run.language, why), kind: "notice", fixed: true});
       }
     }

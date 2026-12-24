@@ -147,7 +147,7 @@ test("stopping the agent while another answer is spoken does not silence it", as
 });
 
 test("failures are spoken and shown", async () => {
-  for (const [code, said] of [["offline", "That computer isn't connected."], ["failed", "That didn't work. The details are on the screen."], ["interrupted", "Stopped."]]) {
+  for (const [code, said] of [["offline", "That computer isn't connected."], ["failed", "That didn't work. The details are on the screen."], ["away", "I lost that computer, and the answer will come when it is back."], ["interrupted", "Stopped."]]) {
     const r = rig();
     const over = r.talk.request("one", elliot);
     r.runs[1].reject(failure("why", code)); await over; await settle();
@@ -281,4 +281,13 @@ test("turns are handled in order, and a failed one is reported", async () => {
   assert.deepEqual([r.talk.problem, r.talk.unheard, r.talk.runs.at(-1).text], ["", null, "Third"]);
   tries = 0; await flaky(); r.talk.forget();
   assert.deepEqual([r.talk.problem, r.talk.retry(), r.talk.runs.length], ["", undefined, 3]);
+});
+
+test("a late answer is shown and not read out", async () => {
+  const r = rig();
+  await say(r, "One");
+  r.runs[1].resolve({spoken: "Old news.", full: "Old news.", late: true}); await settle();
+  assert.deepEqual([r.played, r.talk.runs[0].answer], [["An earlier answer is ready on the screen."], "Old news."]);
+  await r.finish(); await say(r, "Say that again."); await settle();
+  assert.equal(r.played.at(-1), "Old news.");
 });

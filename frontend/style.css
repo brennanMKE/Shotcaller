@@ -57,3 +57,7 @@ dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: .5rem; 
 dialog .row { margin-top: 1rem; }
 section .card { margin: 0; max-width: none; }
 select { padding: .3rem; }
+#listener-port { width: 7rem; }
+#waiting li { display: grid; }
+#waiting .agent { display: grid; gap: .4rem; overflow-wrap: anywhere; }
+#waiting pre { margin: 0; overflow: auto; }

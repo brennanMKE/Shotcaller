@@ -50,6 +50,10 @@
     <span>Which one do you mean?</span>
     <span id="choices" class="row"></span>
   </div>
+  <section id="waiting" aria-label="Earlier requests" hidden>
+    <h2>Earlier requests</h2>
+    <ul id="waiting-list" class="plain"></ul>
+  </section>
   <ul id="log" aria-label="Conversation"></ul>
   <form id="compose" class="row">
     <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
@@ -140,6 +144,25 @@
     <p id="agent-status" role="status"></p>
     <div class="row"><button>Save</button> <button id="agent-cancel" type="button">Cancel</button></div>
   </form>
+
+  <h2 id="runners-section" tabindex="-1">Other computers</h2>
+  <p class="hint">A runner on another computer lets you use its agents. Its owner chooses which agents and folders.</p>
+  <ul id="runners" class="plain"></ul>
+  <p id="runners-status" role="status"></p>
+  <div class="fields">
+    <label for="listener">Who can connect</label>
+    <select id="listener"></select>
+    <label for="listener-port">Port</label>
+    <input id="listener-port" type="number" min="1" max="65535">
+  </div>
+  <p id="listener-status" role="status"></p>
+  <button id="pair" type="button" disabled>Pair a computer</button>
+  <div id="pairing" class="card" hidden>
+    <p>On the other computer, run <code>shotcaller-runner pair</code> and paste this text. Treat it like a password.</p>
+    <textarea id="pairing-code" rows="3" readonly aria-label="Pairing text"></textarea>
+    <p id="pairing-status" role="status"></p>
+    <div class="row"><button id="pairing-copy" type="button">Copy</button> <button id="pairing-cancel" type="button">Cancel</button></div>
+  </div>
 
   <h2>History</h2>
   <label><input id="history-on" type="checkbox"> Keep conversations on this computer</label>

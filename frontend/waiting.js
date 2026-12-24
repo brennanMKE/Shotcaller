@@ -19,10 +19,11 @@ export function setUpWaiting({call, stop}) {
     $("waiting-list").replaceChildren(...items.map((w) => {
       const ended = w.state !== "working" && w.state !== "away";
       const body = element("div", {className: "agent"});
-      body.append(...(w.answer ? render(w.answer.full) : [w.error || states[w.state]]));
+      body.append(...(w.answer?.full ? render(w.answer.full) : [states[w.state] ?? "It ended without an answer of its own.", w.error ? ` (${w.error})` : ""]));
       const asked = new Date(w.asked).toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
       return element("li", {}, element("p", {className: "times", textContent: `${w.agent} on ${w.runnerName} · asked ${asked}`}), body,
-        ended ? button("Dismiss", () => call("Dismiss", w.id)) : button("Stop", () => stop(w.id)));
+        ended ? button("Dismiss", async () => { await call("Dismiss", w.id); load(shown); }) : button("Stop", () => stop(w.id)));
     }));
+    return items;
   };
 }
