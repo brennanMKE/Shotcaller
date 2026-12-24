@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 	"runtime"
-	"sync"
 	"strings"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -25,7 +25,7 @@ type Service struct {
 	reportPath string
 	reporting  sync.Mutex // held to write the report
 	reported   bool       // the complete report is written
-	problem    string // why the settings could not be used
+	problem    string     // why the settings could not be used
 }
 
 // Startup tells the page where it is running, and whether to check audio and quit.
