@@ -1,5 +1,7 @@
 # Shotcaller
 
+![A green headset with an orange arrow, between the sound of a voice and an answer](docs/images/banner.png)
+
 Talk to your agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
 ![A conversation in Shotcaller: a request, the full answer, and a request in Korean](docs/images/talk.png)

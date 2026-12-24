@@ -15,13 +15,13 @@ lib=$pkg/usr/lib/shotcaller
 # The app looks for the runner beside itself, and follows links to find itself.
 mkdir -p "$lib" "$pkg/usr/bin" "$pkg/DEBIAN" "$pkg/etc/apparmor.d" \
   "$pkg/usr/share/applications" "$pkg/usr/share/icons/hicolor/256x256/apps" \
-  "$pkg/usr/share/icons/hicolor/scalable/apps" build/bin
+  "$pkg/usr/share/icons/hicolor/512x512/apps" build/bin
 go build -trimpath -tags production -o "$lib/shotcaller" .
 go build -trimpath -o "$lib/shotcaller-runner" ./cmd/shotcaller-runner
 ln -s ../lib/shotcaller/shotcaller ../lib/shotcaller/shotcaller-runner "$pkg/usr/bin/"
 install -m 644 build/linux/shotcaller.desktop "$pkg/usr/share/applications/shotcaller.desktop"
 install -m 644 build/icon/shotcaller.png "$pkg/usr/share/icons/hicolor/256x256/apps/shotcaller.png"
-install -m 644 build/icon/icon.svg "$pkg/usr/share/icons/hicolor/scalable/apps/shotcaller.svg"
+install -m 644 build/icon/shotcaller-512.png "$pkg/usr/share/icons/hicolor/512x512/apps/shotcaller.png"
 install -m 644 build/linux/apparmor "$pkg/etc/apparmor.d/shotcaller"
 install -m 755 build/linux/postinst build/linux/prerm "$pkg/DEBIAN/"
 echo /etc/apparmor.d/shotcaller > "$pkg/DEBIAN/conffiles"
@@ -40,7 +40,7 @@ Package: shotcaller
 Version: $version
 Architecture: $arch
 Maintainer: Brennan Stehling <brennanMKE@users.noreply.github.com>
-Section: devel
+Section: utils
 Priority: optional
 Homepage: https://github.com/brennanMKE/Shotcaller
 Installed-Size: $(du -sk "$pkg/usr" | cut -f1)
