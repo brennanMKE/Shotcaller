@@ -10,6 +10,9 @@
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
 - **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.
+- **Conversations are kept in SQLite,** in `history.db` beside the settings, with `modernc.org/sqlite`, which needs no cgo. Requests and answers are stored as text, never audio. Deleted text is overwritten in the file (`secure_delete`), and there is no write-ahead log, which could keep a copy. The agent CLIs keep their own records of sessions, and Shotcaller does not delete those.
+- **Search looks through the text itself.** SQLite's full-text search finds whole words, or needs three characters, and neither suits Korean.
+- **A conversation belongs to one agent on one runner.** The runner saves the CLI's session under the conversation's id, so using the stored id again after a restart continues the session. A request that was running when the app ended is shown as interrupted.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
 
 ## Tested on macOS 27 (M4 Pro)

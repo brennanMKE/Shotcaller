@@ -77,23 +77,32 @@ func run() error {
 	if *reportPath != "" {
 		start = nil // the audio check needs no agents
 	}
-	problem := ""
-	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr); err != nil {
-		problem = err.Error()
+	service := &Service{
+		start:      start,
+		earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
+		mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
+		reportPath: *reportPath,
 	}
-
+	var historyErr error
+	if *reportPath == "" {
+		service.history.path = filepath.Join(dir, "history.db")
+		service.history.onProblem = func(problem string) {
+			application.Get().Event.Emit("history", map[string]string{"problem": problem})
+		}
+		if settingsErr != nil {
+			settings.History.On = false // the file may say so
+		}
+		historyErr = service.history.use(settings.History)
+	}
+	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr, historyErr); err != nil {
+		service.problem = err.Error()
+	}
 	app := application.New(application.Options{
 		Name:        "Shotcaller",
 		Description: "Talk to your coding agents",
-		Services: []application.Service{application.NewService(&Service{
-			start:      start,
-			earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
-			mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
-			reportPath: *reportPath,
-			problem:    problem,
-		})},
-		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
-		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Services:    []application.Service{application.NewService(service)},
+		Assets:      application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
+		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// Answers are spoken without a click.
 		Windows: application.WindowsOptions{AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"}},
 	})

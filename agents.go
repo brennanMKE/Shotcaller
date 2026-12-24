@@ -18,12 +18,11 @@ import (
 // agents is the app's side of running agents: the hub, and the runner that
 // comes with the app.
 type agents struct {
-	hub          *hub.Hub
-	conversation string
-	settings     string // the local runner's settings file
-	server       *http.Server
-	stop         context.CancelFunc
-	stopped      chan struct{}
+	hub      *hub.Hub
+	settings string // the local runner's settings file
+	server   *http.Server
+	stop     context.CancelFunc
+	stopped  chan struct{}
 
 	mu      sync.Mutex
 	problem string
@@ -33,7 +32,7 @@ type agents struct {
 // holds the settings. onChange is called when Status has something new.
 func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id, step string)) (*agents, error) {
 	key := rand.Text() // for this launch
-	a := &agents{conversation: rand.Text(), settings: filepath.Join(dir, "runner.json"), stopped: make(chan struct{})}
+	a := &agents{settings: filepath.Join(dir, "runner.json"), stopped: make(chan struct{})}
 	changed := func() {
 		if a.online() {
 			a.setProblem("")

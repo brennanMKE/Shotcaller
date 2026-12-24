@@ -18,6 +18,7 @@ type Service struct {
 	agents     *agents                 // nil if they could not start; problem says why
 	earshot    *speech.Client
 	mouthpiece *speech.Client
+	history    history
 	reportPath string
 	problem    string // why the settings could not be used
 }
@@ -58,7 +59,13 @@ func (s *Service) Ask(ctx context.Context, id, runner, agent, text string) (hub.
 	if s.agents == nil {
 		return hub.Answer{}, hub.ErrOffline
 	}
-	return s.agents.hub.Ask(ctx, id, runner, agent, s.agents.conversation, text)
+	conversation, err := s.history.begin(runner, agent, id, text)
+	if err != nil {
+		return hub.Answer{}, err
+	}
+	answer, err := s.agents.hub.Ask(ctx, id, runner, agent, conversation, text)
+	s.history.end(id, answer, err)
+	return answer, err
 }
 
 // Interrupt stops a request and keeps the conversation.
@@ -83,6 +90,7 @@ func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) er
 
 // ServiceShutdown is called by Wails when the app quits.
 func (s *Service) ServiceShutdown() error {
+	s.history.close()
 	if s.agents != nil {
 		s.agents.close()
 	}

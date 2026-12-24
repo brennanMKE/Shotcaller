@@ -28,9 +28,16 @@ type Agent struct {
 
 // Config is the content of the settings file.
 type Config struct {
-	Earshot    Server `json:"earshot"`
-	Mouthpiece Server `json:"mouthpiece"`
-	Agent      Agent  `json:"agent"`
+	Earshot    Server  `json:"earshot"`
+	Mouthpiece Server  `json:"mouthpiece"`
+	Agent      Agent   `json:"agent"`
+	History    History `json:"history"`
+}
+
+// History says what the app stores of conversations.
+type History struct {
+	On   bool `json:"on"`
+	Days int  `json:"days"` // how long it is kept; 0 for no limit
 }
 
 // Path returns the default location of the settings file.
@@ -47,6 +54,7 @@ func Load(path string) (Config, error) {
 	c := Config{
 		Earshot:    Server{URLs: []string{"http://127.0.0.1:8090"}},
 		Mouthpiece: Server{URLs: []string{"http://127.0.0.1:8091"}},
+		History:    History{On: true},
 	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
