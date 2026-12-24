@@ -2,7 +2,8 @@
 // stops them.
 {
   const results = [];
-  const save = (complete) => RealCall.ByName("main.Service.SaveCheck", JSON.stringify({complete, results}), complete);
+  let now = ""; // what is being done, in case it never ends
+  const save = (complete) => RealCall.ByName("main.Service.SaveCheck", JSON.stringify({complete, now, results}), complete);
   // Lets the page finish everything that is ready.
   const settle = async () => { for (let i = 0; i < 5; i++) await RealCall.ByName("main.Service.Startup"); };
   const text = (id) => $(id).textContent;
@@ -222,14 +223,16 @@
   globalThis.addEventListener("unhandledrejection", (e) => results.push({name: "unhandled error", ok: false, detail: `${e.reason} ${e.reason?.stack}`}));
   globalThis.runUser = async () => {
     for (const [name, run] of Object.entries(tests)) {
+      now = name;
+      await save(false);
       try {
         await run();
         results.push({name, ok: true, detail: ""});
       } catch (error) {
         results.push({name, ok: false, detail: `${error} ${error.stack}`});
       }
-      await save(false);
     }
+    now = "quitting";
     await save(true);
   };
 }

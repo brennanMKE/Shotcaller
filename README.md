@@ -2,15 +2,18 @@
 
 Talk to your coding agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
-> **Status: prototype.** You can talk to agents on the same computer through a separate runner. Runners on other computers come later. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
+![A conversation in Shotcaller: a request, the full answer, and a request in Korean](docs/images/talk.png)
+
+*Example content.*
+
+> **Status: before the first release.** There is no download yet, so you [build it yourself](docs/building.md). The [issues](issues/Issues.md) say what is missing.
 
 ## How it works
 
-1. Select **Start listening** once, then talk.
-2. When your turn ends, the words go to an agent as a request. There is no send button to press.
+1. Select **Start listening** once, then talk. Or hold a button while you talk.
+2. When you pause, your words go to an agent as a request. There is no send button to press.
 3. A **runner** on one of your computers does the work with Claude Code, Codex or OpenCode.
-4. Shotcaller speaks a short answer and shows the full one on screen.
-5. Start talking while it speaks and it stops to listen.
+4. Shotcaller speaks a short answer and shows the full one on screen. The voice is computer-generated.
 
 ## The parts
 
@@ -24,57 +27,42 @@ Talk to your coding agents. Shotcaller is a desktop app that listens, works out 
 
 Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the private network, so it can itself run on Windows or Linux.
 
-## Try it on a Mac
+## What you need
 
-Needs Go, Claude Code (signed in), and Earshot and Mouthpiece servers on a private network.
+- A Mac with macOS 13 or later and Apple Silicon, a PC with Windows 10 or later, or Ubuntu 24.04, for the app.
+- An Apple Silicon Mac that runs [Earshot](https://github.com/brennanMKE/Earshot#run-locally) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece#run-locally). It can be the same Mac. Shotcaller reaches them only at private or Tailscale addresses.
+- Claude Code, Codex or OpenCode 2.6 or later, signed in, on the computer where agents work. On Windows that has to be [another computer](docs/runner.md).
 
-1. Create `~/Library/Application Support/Shotcaller/config.json`:
+## Your first conversation
 
-   ```json
-   {
-     "earshot": {"urls": ["http://127.0.0.1:8090"], "token_file": "/path/to/earshot.token"},
-     "mouthpiece": {"urls": ["http://127.0.0.1:8091"], "token_file": "/path/to/mouthpiece.token"}
-   }
-   ```
+1. Start Earshot and Mouthpiece. On the same Mac their addresses are `http://127.0.0.1:8090` and `http://127.0.0.1:8091`.
+2. Open Shotcaller. A short guide leads you through the rest.
+3. **Speech servers:** enter both addresses, and a token if the server has one. Select **Save**. Each should say "It works."
+4. **Microphone:** select **Allow the microphone**, and agree when the system asks.
+5. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder.
+6. Select **Ask the agent to say hello**, then **Start listening**, and ask something.
 
-   Servers are tried in order. Leave out `token_file` for a server without authentication.
-2. Create `runner.json` in the same folder, with the agents on this computer:
+## Things you can say
 
-   ```json
-   {
-     "agents": [
-       {"name": "Elliot", "cli": "claude", "model": "haiku", "workspace": "/path/to/a/project"}
-     ]
-   }
-   ```
+| Say | What happens |
+|---|---|
+| "Elliot, run the tests" | The request goes to Elliot, whichever agent is selected |
+| "Elliot" | Elliot is selected |
+| "Stop", "Cancel", "멈춰", "그만해" | The agent stops |
+| "Be quiet", "조용히 해" | The voice stops, and the agent goes on |
+| "Say that again", "다시 말해 줘" | You hear the last answer again |
 
-   `cli` is `claude`, `codex` or `opencode` (version 2.6 or later 2.x). An agent can read, change and run things in its workspace, inside Karyatid's sandbox. Add `"access": "chat"` for file tools only: no shell and no web, except that Codex keeps a sandboxed shell. `effort` and `instructions` are optional. Open the app again after a change.
-   Conversations are kept in `history.db` in the same folder. Add `"history": {"on": true, "days": 30}` to `config.json` to remove them after 30 days, or `"on": false` to store no more.
-3. Build and open the app: `scripts/build-mac.sh && open build/bin/Shotcaller.app`
-4. Select **Run check** and allow the microphone, then **Start listening**.
+These count only as a whole turn: "Stop the server" is a request like any other. You can add to a request while the agent works on it.
 
-Tests: `go test ./... && node --test frontend/*.test.mjs`. To also ask real agents, add `SHOTCALLER_LIVE_CLIS="claude:haiku codex"`. `SHOTCALLER_LIVE=1` runs the whole loop with real speech servers.
+Closing the window leaves Shotcaller in the menu bar or tray. Its icon has a filled middle while the microphone is on.
 
-## Packages
+## More
 
-The version is in `internal/version/VERSION`. The app, the runner (`shotcaller-runner --version`) and every package take it from there. Packages go to `build/bin`.
-
-**macOS** (Apple Silicon, macOS 13 or later). `scripts/build-mac.sh dmg` signs with the Developer ID certificate in your keychain and makes a disk image. Other Macs open it only if Apple has notarized it:
-
-```sh
-xcrun notarytool store-credentials shotcaller-notary   # once; asks for your key
-NOTARY_PROFILE=shotcaller-notary scripts/build-mac.sh dmg
-```
-
-**Ubuntu 24.04.** `scripts/build-linux.sh` makes a `.deb` with the app and the runner. Install it with `sudo apt install ./shotcaller_*.deb`, which also installs what it needs. On another computer the package can be used for its runner alone.
-
-**Windows 10 or later** (64-bit). `scripts/build-windows.sh` makes an installer, on any system with Go and NSIS. It installs for one person, without an administrator, and adds the WebView2 runtime if it is missing. It is not signed, so Windows warns about an unknown publisher.
-
-> On Windows, Shotcaller uses runners on other computers. Agents do not run on the Windows computer itself, because Karyatid has no sandbox there.
-
-CI builds the Ubuntu and Windows packages, installs them, checks audio and uninstalls them. They are kept as artifacts of each run.
-
-There are no automatic updates. Install a newer version over the old one; settings are kept.
+- [Agents on other computers](docs/runner.md)
+- [Privacy and security](docs/privacy.md)
+- [When something doesn't work](docs/troubleshooting.md)
+- [Building and testing](docs/building.md)
+- [Decisions and test results](docs/decisions.md), the [plan](docs/PLAN.md) and the [protocol](docs/protocol.md)
 
 ## Compared with Agora
 
