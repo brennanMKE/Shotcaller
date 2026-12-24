@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,29 @@ func TestMemorySurvives(t *testing.T) {
 	k.Close()
 	k.open()
 	k.remembers("stopped by the person")
+
+	// One start fails, perhaps because the CLI is signed out. After two, the
+	// saved session may be the reason.
+	broken := func() {
+		t.Helper()
+		k.Session.cfg.Bin = filepath.Join(t.TempDir(), "nothing")
+		if _, err := k.Send(context.Background(), "x", "x"); err == nil {
+			t.Error("started a CLI that is not there")
+		}
+		k.Session.cfg.Bin = os.Args[0]
+	}
+	k.Close()
+	k.open()
+	broken()
+	k.remembers("one start failed")
+	k.Close()
+	k.open()
+	broken()
+	broken()
+	k.send("What word was it?")
+	if r := <-k.results; r.Status != runtime.StatusCompleted || strings.Contains(r.Full, "pelican") {
+		t.Errorf("after two failed starts: got %+v", r)
+	}
 }
 
 func TestRest(t *testing.T) {

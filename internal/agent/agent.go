@@ -75,6 +75,7 @@ type Session struct {
 	mu      sync.Mutex
 	proc    *process
 	resume  string
+	doubts  int // starts in a row that failed with resume
 	stopped bool
 
 	starting atomic.Bool // start holds mu
@@ -300,6 +301,15 @@ func (s *Session) Close() {
 	<-p.gone
 }
 
+// doubt counts the starts that fail with a saved session. It may be what is
+// wrong, so after the second one the agent starts over. After the first it does
+// not: perhaps the CLI is only signed out. The caller holds s.mu.
+func (s *Session) doubt() {
+	if s.doubts++; s.doubts > 1 {
+		s.resume, s.doubts = "", 0
+	}
+}
+
 // follow passes on a process's events until it exits.
 func (s *Session) follow(p *process) {
 	defer close(p.gone)
@@ -321,7 +331,7 @@ func (s *Session) follow(p *process) {
 		s.resume = id
 	}
 	if p.resumed && p.ended == 0 && !s.stopped && !p.resting {
-		s.resume = "" // the saved session may be what is wrong: start over
+		s.doubt()
 	}
 	if s.proc == p {
 		s.proc = nil
@@ -346,6 +356,7 @@ func (s *Session) end(p *process, id string, r Result) {
 	known := p.remove(id)
 	if r.Status != runtime.StatusFailed {
 		p.ended++
+		s.doubts = 0
 	}
 	var joined []string
 	for j, to := range p.joined {
@@ -506,7 +517,7 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 	p := &process{Runtime: newRuntime(), state: state, resumed: s.resume != "", joined: map[string]string{}, gone: make(chan struct{}), forget: forget}
 	if err := p.Start(ctx, spec); err != nil {
 		if ctx.Err() == nil {
-			s.resume = "" // it may be the saved session: the next message starts a new one
+			s.doubt()
 		}
 		return nil, errors.New(clean(err.Error()))
 	}
