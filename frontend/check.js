@@ -18,7 +18,7 @@ async function levels(echoCancellation) {
     await sleep(1500);
     blocks = [];
     await sleep(1000);
-    const quiet = blocks;
+    const quiet = blocks.slice(); // more blocks arrive while the tones start
     if (!quiet.length) throw new Error("The microphone opened but sent no samples");
     // Changing notes, because noise suppression removes a steady tone.
     const tone = ctx.createOscillator();
@@ -30,7 +30,7 @@ async function levels(echoCancellation) {
     await sleep(1000);
     blocks = [];
     await sleep(1000);
-    const loud = blocks;
+    const loud = blocks.slice();
     tone.stop();
     return {
       sampleRate: mic.sampleRate,
@@ -61,6 +61,11 @@ export async function checkComputer(api, onResult) {
     if (!window.isSecureContext) throw new Error(`${location.origin} is not a secure context`);
     return location.origin;
   });
+  // Long limit: the operating system may be asking for permission.
+  await run("Microphone, echo cancellation on", 60000, () => levels(true));
+  await run("Microphone, echo cancellation off", 60000, () => levels(false));
+  // After the microphone: without a click, WebKitGTK keeps sound suspended
+  // until a page is recording.
   await run("Audio processing", 5000, async () => {
     const ctx = await audioContext();
     // Send a known signal through the same worklet that captures speech.
@@ -74,9 +79,6 @@ export async function checkComputer(api, onResult) {
     source.start();
     try { return {sampleRate: ctx.sampleRate, blockSize: (await block).length}; } finally { source.stop(); }
   });
-  // Long limit: the operating system may be asking for permission.
-  await run("Microphone, echo cancellation on", 60000, () => levels(true));
-  await run("Microphone, echo cancellation off", 60000, () => levels(false));
   await run("Earshot", 15000, api.checkEarshot);
   await run("Mouthpiece", 15000, api.checkMouthpiece);
   return results;

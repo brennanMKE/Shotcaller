@@ -63,14 +63,15 @@ jobs:
           pactl load-module module-remap-source master=speakers.monitor source_name=mic
           pactl set-default-sink speakers
           pactl set-default-source mic
-          timeout 240 xvfb-run -a dbus-run-session -- build/bin/shotcaller --check report.json || true
+          timeout 200 xvfb-run -a dbus-run-session -- build/bin/shotcaller --check report.json || true
           cat report.json
           node scripts/check-report.mjs report.json
+      # Adds a virtual cable, so the microphone hears what the app plays.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+        if: runner.os == 'Windows'
       - name: Check audio on Windows
         if: runner.os == 'Windows'
         shell: bash
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --use-fake-device-for-media-stream
         run: |
           build/bin/shotcaller.exe --check report.json || true
           cat report.json
