@@ -3,10 +3,12 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"flag"
 	"io/fs"
 	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -17,6 +19,9 @@ import (
 
 //go:embed frontend
 var frontend embed.FS
+
+// checkLimit is longer than all the limits in frontend/check.js together.
+const checkLimit = 3 * time.Minute
 
 func main() {
 	log.SetFlags(0)
@@ -34,17 +39,14 @@ func run() error {
 	reportPath := flag.String("check", "", "check audio, write a JSON report to this file, then quit")
 	flag.Parse()
 
-	settings, err := config.Load(*configPath)
-	if err != nil {
-		return err
-	}
-	earshotToken, err := settings.Earshot.Token()
-	if err != nil {
-		return err
-	}
-	mouthpieceToken, err := settings.Mouthpiece.Token()
-	if err != nil {
-		return err
+	// An app opened from the Finder has nowhere to print, so the page shows
+	// what is wrong with the settings.
+	settings, settingsErr := config.Load(*configPath)
+	earshotToken, earshotErr := settings.Earshot.Token()
+	mouthpieceToken, mouthpieceErr := settings.Mouthpiece.Token()
+	problem := ""
+	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr); err != nil {
+		problem = err.Error()
 	}
 	assets, err := fs.Sub(frontend, "frontend")
 	if err != nil {
@@ -68,6 +70,7 @@ func run() error {
 			earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
 			mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
 			reportPath: *reportPath,
+			problem:    problem,
 		})},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
@@ -88,5 +91,12 @@ func run() error {
 			EnableAutoplayWithoutUserAction: application.Enabled,
 		}},
 	})
+	if *reportPath != "" {
+		// The page's own timers can stop, for example behind a locked screen.
+		time.AfterFunc(checkLimit, func() {
+			log.Print("the check did not finish in ", checkLimit)
+			app.Quit()
+		})
+	}
 	return app.Run()
 }

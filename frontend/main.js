@@ -81,18 +81,28 @@ async function transcribe(blocks, sampleRate) {
 // One request, from words to spoken answer.
 async function takeTurn(getText) {
   if (busy) return;
+  const times = [];
+  let from = performance.now();
+  const lap = (name) => {
+    const now = performance.now();
+    times.push(`${name} ${((now - from) / 1000).toFixed(1)} s`);
+    from = now;
+  };
   busy = true;
   stopped = false;
   update();
   try {
     const text = await getText();
+    lap("text");
     if (text && !stopped) {
       say("you", text);
       show("Working…");
       working = true;
       const answer = await call("Ask", text).finally(() => { working = false; });
+      lap("answer");
       say("agent", answer.full);
-      if (!stopped) await speak(answer.spoken);
+      if (!stopped) await speak(answer.spoken, () => lap("sound"));
+      say("times", times.join(" · "));
     }
     ready();
   } catch (error) {
@@ -104,13 +114,14 @@ async function takeTurn(getText) {
   update();
 }
 
-async function speak(text) {
+async function speak(text, onSound) {
   show("Speaking in a computer-generated voice…");
   // Mouthpiece needs a language: Hangul means Korean.
   const language = /[\uac00-\ud7a3]/.test(text) ? "ko" : "en";
   const audio = fromBase64(await call("Speak", text, language));
   if (stopped) return;
   playing = await play(audio);
+  onSound();
   await playing.done;
 }
 
@@ -141,7 +152,7 @@ function addResult({name, ok, detail}) {
   $("results").append(item);
 }
 
-async function runCheck() {
+async function runCheck(onResult = addResult) {
   if (microphone) await toggleListening();
   busy = true;
   update();
@@ -151,17 +162,27 @@ async function runCheck() {
   const results = await checkComputer({
     checkEarshot: () => call("CheckEarshot"),
     checkMouthpiece: () => call("CheckMouthpiece"),
-  }, addResult);
+  }, onResult);
   show("Check finished.");
   busy = false;
   $("listen").disabled = false;
   update();
   return results;
 }
-$("check").addEventListener("click", runCheck);
+$("check").addEventListener("click", () => runCheck());
 
 const startup = await call("Startup");
 if (startup.autoCheck) {
-  const results = await runCheck();
-  await call("FinishCheck", JSON.stringify({os: startup.os, userAgent: navigator.userAgent, results}, null, 2));
+  const results = [];
+  const save = (complete) => call("SaveCheck",
+    JSON.stringify({os: startup.os, userAgent: navigator.userAgent, complete, results}, null, 2), complete);
+  await save(false);
+  await runCheck((result) => {
+    addResult(result);
+    results.push(result);
+    save(false);
+  });
+  await save(true);
+} else if (startup.problem) {
+  show(`Check the settings file: ${startup.problem}`, true);
 }

@@ -26,7 +26,7 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 
 ## Try it on a Mac
 
-Needs Go, Claude Code (signed in), access to the private Karyatid module, and Earshot and Mouthpiece servers on a private network.
+Needs Go, Claude Code (signed in), and Earshot and Mouthpiece servers on a private network.
 
 1. Create `~/Library/Application Support/Shotcaller/config.json`:
 
