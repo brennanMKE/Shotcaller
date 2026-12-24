@@ -8,6 +8,7 @@ package discover
 import (
 	"cmp"
 	"context"
+	"encoding/binary"
 	"errors"
 	"net"
 	"net/netip"
@@ -18,7 +19,6 @@ import (
 	"time"
 	"unicode"
 
-	"golang.org/x/net/dns/dnsmessage"
 	"golang.org/x/net/ipv4"
 )
 
@@ -44,10 +44,7 @@ type Finder struct {
 
 // Find looks for "earshot" or "mouthpiece" for two seconds.
 func (f Finder) Find(ctx context.Context, kind string) ([]Server, error) {
-	service, err := dnsmessage.NewName("_" + kind + "._tcp.local.")
-	if err != nil {
-		return nil, err
-	}
+	service := "_" + kind + "._tcp.local."
 	if f.wait == 0 {
 		f.wait = answers
 	}
@@ -88,11 +85,7 @@ func (f Finder) Find(ctx context.Context, kind string) ([]Server, error) {
 	defer again.Stop()
 	var sent error
 	ask := func() {
-		message, err := k.questions()
-		if err != nil {
-			sent = err
-			return
-		}
+		message := k.questions()
 		ok := false
 		for _, s := range sockets {
 			_, err := s.WriteTo(message, f.to)
@@ -177,81 +170,62 @@ type place struct {
 
 // known is what the answers said so far. Names are in lower case.
 type known struct {
-	service   dnsmessage.Name
+	service   string
 	instances map[string]string // as they were written
 	places    map[string]place
 	texts     map[string]map[string]string
 	addresses map[string]netip.Addr
 }
 
-func newKnown(service dnsmessage.Name) *known {
+func newKnown(service string) *known {
 	return &known{service, map[string]string{}, map[string]place{}, map[string]map[string]string{}, map[string]netip.Addr{}}
 }
 
 // questions asks for the service, and for what is missing about its instances.
-func (k *known) questions() ([]byte, error) {
-	const unicast = dnsmessage.ClassINET | 1<<15 // please answer only to me
-	m := dnsmessage.Message{Questions: []dnsmessage.Question{{Name: k.service, Type: dnsmessage.TypePTR, Class: unicast}}}
+func (k *known) questions() []byte {
+	list := []question{{k.service, typePTR}}
 	for id, name := range k.instances {
-		n, err := dnsmessage.NewName(name)
-		if err != nil || len(m.Questions) > 10 {
-			continue
+		if len(list) > 10 {
+			break
 		}
 		if _, ok := k.places[id]; !ok {
-			m.Questions = append(m.Questions, dnsmessage.Question{Name: n, Type: dnsmessage.TypeSRV, Class: unicast})
+			list = append(list, question{name, typeSRV})
 		}
 		if _, ok := k.texts[id]; !ok {
-			m.Questions = append(m.Questions, dnsmessage.Question{Name: n, Type: dnsmessage.TypeTXT, Class: unicast})
+			list = append(list, question{name, typeTXT})
 		}
 	}
-	return m.Pack()
+	return query(list)
 }
 
 // add takes what it understands from an answer, and ignores the rest.
 func (k *known) add(packet []byte) {
-	var p dnsmessage.Parser
-	h, err := p.Start(packet)
-	if err != nil || !h.Response || p.SkipAllQuestions() != nil {
-		return
-	}
-	for _, section := range []struct {
-		next func() (dnsmessage.Resource, error)
-	}{{p.Answer}, {p.Authority}, {p.Additional}} {
-		for {
-			r, err := section.next()
-			if errors.Is(err, dnsmessage.ErrSectionDone) {
-				break
+	list, _ := records(packet)
+	for _, r := range list {
+		id := strings.ToLower(r.name)
+		ours := strings.HasSuffix(id, "."+k.service)
+		switch {
+		case r.kind == typePTR && id == k.service:
+			name, _, err := readName(packet, r.at)
+			instance := strings.ToLower(name)
+			if err != nil || !strings.HasSuffix(instance, "."+k.service) {
+				continue
 			}
-			if err != nil {
-				return
+			if r.ttl == 0 { // it says goodbye
+				delete(k.instances, instance)
+				continue
 			}
-			k.record(r)
+			put(k.instances, instance, name)
+		case r.ttl == 0:
+		case r.kind == typeSRV && ours && len(r.data) > 6:
+			if host, _, err := readName(packet, r.at+6); err == nil {
+				put(k.places, id, place{host, binary.BigEndian.Uint16(r.data[4:])})
+			}
+		case r.kind == typeTXT && ours:
+			put(k.texts, id, pairs(texts(r.data)))
+		case r.kind == typeA && len(r.data) == 4:
+			put(k.addresses, id, netip.AddrFrom4([4]byte(r.data)))
 		}
-	}
-}
-
-func (k *known) record(r dnsmessage.Resource) {
-	if r.Header.TTL == 0 { // it says goodbye
-		return
-	}
-	id := strings.ToLower(r.Header.Name.String())
-	ours := strings.HasSuffix(id, "."+strings.ToLower(k.service.String()))
-	switch b := r.Body.(type) {
-	case *dnsmessage.PTRResource:
-		name := b.PTR.String()
-		if strings.EqualFold(id, k.service.String()) && strings.HasSuffix(strings.ToLower(name), "."+id) {
-			put(k.instances, strings.ToLower(name), name)
-		}
-	case *dnsmessage.SRVResource:
-		if ours {
-			put(k.places, id, place{b.Target.String(), b.Port})
-		}
-	case *dnsmessage.TXTResource:
-		if ours {
-			put(k.texts, id, pairs(b.TXT))
-		}
-	case *dnsmessage.AResource:
-		put(k.addresses, id, netip.AddrFrom4(b.A))
 	}
 }
 
@@ -296,7 +270,7 @@ func (k *known) servers(resolves func(host string) bool) []Server {
 		if !ok {
 			continue
 		}
-		s := Server{Name: label(name[:len(name)-len(k.service.String())-1]), URL: address, Token: text["auth"] != "none"}
+		s := Server{Name: label(labels(name)[0]), URL: address, Token: text["auth"] != "none"}
 		if !slices.Contains(out, s) {
 			out = append(out, s)
 		}
@@ -336,7 +310,7 @@ func label(name string) string {
 			return -1
 		}
 		return r
-	}, strings.ReplaceAll(name, `\`, ""))
+	}, name)
 	if r := []rune(name); len(r) > 63 {
 		name = string(r[:63])
 	}

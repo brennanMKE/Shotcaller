@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"reflect"
@@ -142,7 +143,7 @@ func TestRefuses(t *testing.T) {
 		"a path up":       {"x", "x.local.", 1, with("path=/a/../b")},
 		"another host":    {"x", "x.local.", 1, with("path=//evil.test")},
 	} {
-		k := newKnown(name("_earshot._tcp.local."))
+		k := newKnown("_earshot._tcp.local.")
 		k.add(pack(t, a.records("earshot")))
 		if got := k.servers(func(string) bool { return true }); len(k.instances) != 1 || len(got) != 0 {
 			t.Errorf("%s: got %+v", what, got)
@@ -151,4 +152,54 @@ func TestRefuses(t *testing.T) {
 	if got := label("a\x00b\u202ec" + strings.Repeat("d", 100)); got != "abc"+strings.Repeat("d", 60) {
 		t.Errorf("got %q", got)
 	}
+}
+
+// dotted packs an answer whose name has a dot, which dnsmessage can't do itself.
+func dotted(t *testing.T, ttl uint32) []byte {
+	list := announced{"Mac 2#0", "mac.local.", 8090, good}.records("earshot")
+	for i := range list {
+		list[i].Header.TTL = ttl
+	}
+	return bytes.ReplaceAll(pack(t, list), []byte("Mac 2#0"), []byte("Mac 2.0"))
+}
+
+func TestNameWithDot(t *testing.T) {
+	k := newKnown("_earshot._tcp.local.")
+	yes := func(string) bool { return true }
+	k.add(dotted(t, 10))
+	k.add(dotted(t, 10)) // from another interface
+	if got := k.servers(yes); len(got) != 1 || got[0].Name != "Mac 2.0" || got[0].URL != "http://mac.local:8090" {
+		t.Errorf("got %+v", got)
+	}
+	k.places = map[string]place{} // it asks again with the right name
+	if q := k.questions(); !bytes.Contains(q, []byte("\x07Mac 2.0\x08_earshot\x04_tcp\x05local\x00\x00\x21")) {
+		t.Errorf("asked %q", q)
+	}
+	k = newKnown("_earshot._tcp.local.")
+	k.add(dotted(t, 10))
+	k.add(dotted(t, 0))
+	if got := k.servers(yes); len(got) != 0 {
+		t.Errorf("after a goodbye: got %+v", got)
+	}
+}
+
+func TestSameName(t *testing.T) {
+	k := newKnown("_earshot._tcp.local.")
+	k.add(pack(t, announced{"Mac", "mac.local.", 8090, good}.records("earshot")))
+	k.add(pack(t, announced{"Mac (2)", "mac-2.local.", 8090, good}.records("earshot")))
+	if got := k.servers(func(string) bool { return true }); len(got) != 2 || got[1].Name != "Mac (2)" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func FuzzAdd(f *testing.F) {
+	t := &testing.T{}
+	f.Add(dotted(t, 10))
+	f.Add([]byte{0, 0, 0x80, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0xc0, 12, 0, 0})
+	f.Fuzz(func(t *testing.T, p []byte) {
+		k := newKnown("_earshot._tcp.local.")
+		k.add(p)
+		k.servers(func(string) bool { return false })
+		k.questions()
+	})
 }
