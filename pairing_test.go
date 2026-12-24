@@ -22,14 +22,19 @@ func TestPairedRunner(t *testing.T) {
 	if _, err := s.NewPairingCode(); err == nil {
 		t.Error("made a code while not listening")
 	}
-	socket, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := socket.Addr().(*net.TCPAddr).Port
-	socket.Close()
-	if err := s.SetRunnerListener("127.0.0.1", port, false); err != nil {
-		t.Fatal(err)
+	for try := 1; ; try++ { // another program can take the free port first
+		socket, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := socket.Addr().(*net.TCPAddr).Port
+		socket.Close()
+		if err = s.SetRunnerListener("127.0.0.1", port, false); err == nil {
+			break
+		}
+		if try == 5 {
+			t.Fatal(err)
+		}
 	}
 	code, err := s.NewPairingCode()
 	if err != nil {
