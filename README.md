@@ -2,7 +2,7 @@
 
 Talk to your coding agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
-> **Status: proof of concept.** The app has the whole loop, with one Claude Code agent on the same computer. It has not yet been tried with a person speaking. There is no separate runner yet. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
+> **Status: proof of concept.** The app has the whole loop, with one Claude Code agent on the same computer. It works with recorded speech, and has not yet been tried with a person speaking. There is no separate runner yet. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
 
 ## How it works
 
