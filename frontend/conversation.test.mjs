@@ -274,4 +274,11 @@ test("turns are handled in order, and a failed one is reported", async () => {
   assert.deepEqual(r.talk.runs.map((x) => x.text), ["First", "Second"]);
   await say(r, failure("Earshot is busy", "busy"));
   assert.deepEqual([r.talk.problem, r.talk.finishing], ["Earshot is busy", 0]);
+  let tries = 0;
+  const flaky = () => r.talk.turn(async () => { if (!tries++) throw failure("Earshot is busy", "busy"); return "Third"; });
+  await flaky();
+  await r.talk.retry();
+  assert.deepEqual([r.talk.problem, r.talk.unheard, r.talk.runs.at(-1).text], ["", null, "Third"]);
+  tries = 0; await flaky(); r.talk.forget();
+  assert.deepEqual([r.talk.problem, r.talk.retry(), r.talk.runs.length], ["", undefined, 3]);
 });

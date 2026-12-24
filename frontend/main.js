@@ -106,6 +106,9 @@ function draw() {
   $("listen").disabled = checking || (!holding && talk.microphone === "waiting");
   $("mode").disabled = checking;
   $("fix").hidden = !wrong;
+  $("done").hidden = !talk.hearing || holding;
+  $("retry").hidden = !talk.unheard;
+  $("discard").hidden = !talk.unheard && !talk.hearing;
   $("new").disabled = !chosen() || talk.active.some((r) => optionValue(r.to) === $("agent").value);
   $("quiet").disabled = !speaker.speaking;
   $("again").hidden = !talk.silenced;
@@ -316,6 +319,16 @@ const actions = {
 };
 Events.On("action", ({data}) => actions[data]?.());
 
+$("done").addEventListener("click", () => listener.finish());
+$("retry").addEventListener("click", () => talk.retry());
+$("discard").addEventListener("click", () => {
+  if (!talk.hearing) return talk.forget();
+  listener.discard();
+  if (pressed) { // the press is over too
+    pressed = latched = false;
+    talk.set({microphone: "off"});
+  }
+});
 $("quiet").addEventListener("click", () => talk.stopSpeaking());
 $("again").addEventListener("click", () => talk.sayAgain());
 $("stop").addEventListener("click", () => talk.stopAgents());

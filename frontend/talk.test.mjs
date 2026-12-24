@@ -37,6 +37,19 @@ test("the app's own voice and its last echo are ignored", async () => {
   assert.deepEqual([r.turns, r.hearing], [[], [false]]);
 });
 
+test("a turn can be ended or discarded by hand", async () => {
+  const r = rig();
+  await r.listener.start();
+  r.sound(1, 0.2);
+  r.listener.finish(); r.listener.finish();
+  assert.equal(r.turns.length, 1);
+  r.sound(1, 0.2); r.listener.discard(); r.sound(2, 0.001);
+  assert.deepEqual([r.turns.length, r.hearing.at(-1), r.open], [1, false, 1]);
+  await r.listener.press();
+  r.sound(1, 0.2); r.listener.discard();
+  assert.deepEqual([r.listener.release(), r.turns.length, r.open], [false, 1, 0]);
+});
+
 test("holding a button records only while it is held", async () => {
   const r = rig();
   await r.listener.press();

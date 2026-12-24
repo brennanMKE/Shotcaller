@@ -141,6 +141,14 @@
       fakes.heard.push(Object.assign(new Error("nothing"), {cause: {code: "no_speech"}}));
       await say(1, 0.2); await say(2, 0);
       equal([text("status"), last("you")], ["Listening. The microphone is on.", "Run the tests, please."], "noise");
+      await say(1, 0.2); await click("discard");
+      equal([text("status"), visible("done")], ["Listening. The microphone is on.", false], "discarded");
+      fakes.heard.push(Object.assign(new Error("Earshot is busy"), {cause: {code: "busy"}}), "Sent by hand.");
+      await say(1, 0.2); await click("done");
+      equal([text("status"), visible("fix")], ["Earshot is busy", true], "not transcribed");
+      await click("retry");
+      equal([last("you"), visible("retry")], ["Sent by hand.", false], "tried again");
+      await click("stop");
       await click("listen");
       equal([text("status"), text("listen")], ["", "Start listening"], "off");
     },

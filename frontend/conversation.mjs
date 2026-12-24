@@ -27,6 +27,7 @@ export class Conversation {
     this.silenced = false; // whether the last answer was cut
     this.choice = null; // {agents, text}: which agent is a request for?
     this.problem = "";
+    this.unheard = null; // a turn that could not be transcribed: transcribe() again
   }
 
   get active() { return this.runs.filter((r) => r.state === "working" || r.state === "stopping"); }
@@ -70,6 +71,7 @@ export class Conversation {
     this.hearing = false;
     this.finishing++;
     this.problem = "";
+    this.unheard = null;
     this.speaker.pause();
     this.onChange();
     const text = transcribe();
@@ -84,12 +86,24 @@ export class Conversation {
           this.say(heard, {spoken: true, heard: this.now() - start});
         }
       } catch (error) {
-        if (error?.cause?.code !== "no_speech") this.problem = error?.message || String(error);
+        if (error?.cause?.code !== "no_speech") {
+          this.problem = error?.message || String(error);
+          this.unheard = transcribe;
+        }
       }
       this.finishing--;
       this.#rest();
       this.onChange();
     });
+  }
+
+  // Transcribes the last failed turn again, or forgets it.
+  retry() {
+    if (this.unheard) return this.turn(this.unheard);
+  }
+
+  forget() {
+    this.set({unheard: null, problem: ""});
   }
 
   // Does what a person said or typed: a command, or a request to an agent.
