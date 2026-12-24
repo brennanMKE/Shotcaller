@@ -38,7 +38,7 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 ## Your first conversation
 
 1. Open Shotcaller. It shows only what is still missing.
-2. **Voice:** on a Mac with Apple Silicon and macOS 14 or later, select **Set up on this Mac**. It downloads about 1.9 GB, once, and says how long that takes. It installs [Earshot](https://github.com/brennanMKE/Earshot) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece), makes their tokens and connects them. You need no Terminal and no other tools.
+2. **Voice:** on a Mac with Apple Silicon and macOS 14 or later, select **Set up on this Mac**. It downloads about 1.9 GB, once, and says how long that takes. It installs [Earshot](https://github.com/brennanMKE/Earshot) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece), makes their tokens and connects them. You need no Terminal and no other tools. This has been tested on macOS 26 and 27, not yet on 14 or 15.
    If another Mac of yours has them already, open **Use another Mac that has them**. On Windows and Linux this is the only way. See [Servers on another Mac](#servers-on-another-mac).
 3. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder. You can do this while the voice installs.
 4. **Microphone:** select **Allow the microphone**, and agree when the system asks.

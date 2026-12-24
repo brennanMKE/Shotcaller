@@ -39,7 +39,7 @@ const phrases = {
   },
 };
 
-export const phrase = (language, key, name = "") => phrases[language][key].replace("{name}", () => name);
+export const phrase = (language, key, name = "") => (phrases[language] ?? phrases.en)[key].replace("{name}", () => name);
 
 // Steps hold paths and commands, which sound bad, so only their kind is spoken.
 export function activity(step) {

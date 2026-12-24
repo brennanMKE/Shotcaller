@@ -152,3 +152,17 @@ func TestTimeLeft(t *testing.T) {
 		t.Errorf("at the end: %v, %v", got, ok)
 	}
 }
+
+// The setup of an app that was ended goes on alone. The next one waits for it.
+func TestBusy(t *testing.T) {
+	again = 10 * time.Millisecond
+	p := program(t, "earshot", `if [ "$(grep -c "setup --json" "$0.calls")" -lt 3 ]; then
+echo '{"event":"error","code":"busy","message":"Another setup is running."}'; exit 1; fi
+`+works)
+	if got, err := Install(t.Context(), []Program{p}, t.TempDir(), "x", accepts, func(Progress) {}); err != nil || got["earshot"].URL == "" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if n := strings.Count(calls(t, p), "setup --json"); n != 3 {
+		t.Errorf("tried %d times", n)
+	}
+}

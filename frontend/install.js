@@ -62,7 +62,7 @@ export function setUpInstaller({call, onChange, onReady}) {
     $("here").hidden = !p.available;
     settle();
     if (p.code) say(p.code, p.problem);
-    $("install-start").textContent = now.tried ? "Try again" : "Set up on this Mac";
+    $("install-start").textContent = state === "stopped" ? "Continue" : now.tried ? "Try again" : "Set up on this Mac";
     onChange();
   }
 

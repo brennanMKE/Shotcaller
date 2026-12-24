@@ -158,7 +158,7 @@ func Plan(ctx context.Context, programs []Program) (map[string][]Step, error) {
 
 // starting is how long a server takes to start, after everything is there. It
 // has to read its model.
-const starting = 15 * time.Second
+const starting = 25 * time.Second
 
 // tracker adds up the progress of all servers.
 type tracker struct {
@@ -291,12 +291,12 @@ func Install(ctx context.Context, programs []Program, dir, name string, accepts 
 	for i, p := range programs {
 		wait.Go(func() {
 			t.state(i, "running")
-			errs[i] = p.run(ctx, func(l line) {
+			errs[i] = p.setup(ctx, func(l line) {
 				if l.Event == "done" {
 					results[i].URL = l.URL
 				}
 				t.handle(i, l)
-			}, "setup", "--json")
+			})
 			if errs[i] == nil && results[i].URL == "" {
 				errs[i] = &Error{p.Kind, "failed", "the installer ended without saying where the server is"}
 			}
@@ -319,6 +319,26 @@ func Install(ctx context.Context, programs []Program, dir, name string, accepts 
 		}
 	}
 	return out, errors.Join(errs...)
+}
+
+// again is how long to wait for another setup of the same server.
+var again = 2 * time.Second
+
+// setup installs the server. When the app was ended in the middle, its setup
+// goes on alone, so this waits for that one.
+func (p Program) setup(ctx context.Context, each func(line)) error {
+	for {
+		err := p.run(ctx, each, "setup", "--json")
+		var e *Error
+		if !errors.As(err, &e) || e.Code != "busy" {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(again):
+		}
+	}
 }
 
 // token makes a token, unless the one from an earlier installation still works.

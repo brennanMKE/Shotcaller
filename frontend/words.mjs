@@ -1,6 +1,6 @@
 // Compares words as they were heard, not as they are spelled.
 
-export const words = (text) => text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? [];
+export const words = (text) => text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
 // Hangul as its letters, so that a wrong vowel is one difference and not a
 // whole syllable. Latin letters without their accents.

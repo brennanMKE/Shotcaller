@@ -43,9 +43,18 @@
       await note(`heard in ${Math.round(performance.now() - from)} ms: ${heard.text}`);
       if (!/tests/i.test(heard.text)) throw new Error("it heard something else");
     }
+    await until("the languages are there", () => $("language").options.length > 10, 10);
+    await note([...$("language").options].map((o) => o.value).join(" "));
+    const german = await call("Transcribe", await call("Speak", "Alle Tests sind erfolgreich.", "de"), "");
+    await note(`German heard as ${german.language}: ${german.text}`);
     await settings.load();
     go("settings");
     await until("Settings offers to remove them", () => seen("here-remove"), 10);
+    $("here-remove").click();
+    await until("it asks first", () => $("confirm").open, 5);
+    $("confirm-yes").click();
+    await until("they are removed", () => seen("here-set") && !works.earshot && !works.mouthpiece, 60);
+    await note(`Settings says: ${text("here-status")} ${text("here-text")}`);
   };
   runFirstLaunch().then(() => note("RESULT: PASS"), (error) => note(`install says: ${text("install-problem")}`).then(() => note(`RESULT: FAIL ${describe(error)}`))).finally(() => clearInterval(watch));
 }

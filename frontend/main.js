@@ -6,6 +6,7 @@ import {Conversation} from "./conversation.mjs";
 import {devEvent} from "./debug.mjs";
 import {setUpHistory} from "./history.js";
 import {setUpInstaller} from "./install.js";
+import {heard, know, languageName, speaks} from "./language.mjs";
 import {render} from "./markdown.mjs";
 import {chime, openMicrophone, play} from "./microphone.js";
 import {setUpRunners} from "./runners.js";
@@ -25,6 +26,7 @@ let agents = {runners: [], problem: "", settings: ""};
 let checking = false;
 let pageState = ""; // what the tray shows
 let problem = ""; // shown until the next request
+let languagesOf = ""; // the servers that said which languages they know
 let unwell; // what trouble() says about the speech servers
 
 const speaker = new Speaker({
@@ -60,6 +62,8 @@ const settings = setUpSettings({
   onChange: (now) => {
     if (colors !== (colors = `${now.theme} ${now.appearance}`)) Events.Emit("colors", {theme: now.theme, appearance: now.appearance}); // the developer window follows
     talk.options.progress = now.progress;
+    speaks(now.language);
+    offer();
     if (talk.microphone !== "off" && listeningAs !== listeningWith()) stopListening();
     listener.tune();
     drawGuide();
@@ -75,6 +79,11 @@ const settings = setUpSettings({
   },
   onServers: (rows) => {
     for (const name of ["earshot", "mouthpiece"]) works[name] = Boolean(rows[name]?.some((r) => r.inUse));
+    const used = ["earshot", "mouthpiece"].map((name) => rows[name]?.find((r) => r.inUse)).map((r) => r && `${r.url} ${r.version}`);
+    if (used.every(Boolean) && used.join() !== languagesOf) {
+      languagesOf = used.join();
+      call("Languages").then(offer, () => { languagesOf = ""; });
+    }
     unwell = trouble(rows);
     drawGuide();
     draw();
@@ -247,9 +256,9 @@ function drawLog() {
     let row = rows.get(run);
     if (!row) {
       const part = (className) => element("div", {className});
-      row = {agent: part("agent"), times: element("p", {className: "times"}), text: null,
+      row = {agent: Object.assign(part("agent"), {dir: "auto"}), times: element("p", {className: "times"}), text: null,
         stop: Object.assign(button("Stop", () => talk.stopAgents(run.id)), {className: "stop"})};
-      row.item = element("li", {}, element("p", {className: "you", textContent: run.text}), row.agent, row.times, row.stop);
+      row.item = element("li", {}, element("p", {className: "you", dir: "auto", textContent: run.text}), row.agent, row.times, row.stop);
       rows.set(run, row);
       grown = row.item;
     }
@@ -332,6 +341,19 @@ async function showAgents() {
   draw();
 }
 
+// Fills the list of languages. Before the servers have said theirs, it keeps
+// what is there, and always what was chosen.
+let languages = ["en", "ko"];
+function offer(known = languages) {
+  if (known.length) languages = known;
+  know(languages);
+  const chosen = settings.current?.language ?? "";
+  const names = languages.map((code) => [code, languageName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
+  if (chosen && !languages.includes(chosen)) names.push([chosen, `${languageName(chosen)}, not known to these servers`]);
+  $("language").replaceChildren(...[["", "Any language"], ...names].map(([value, textContent]) => element("option", {value, textContent})));
+  $("language").value = chosen;
+}
+
 const works = {earshot: false, mouthpiece: false, microphone: false};
 const installer = setUpInstaller({call, onChange: drawGuide, onReady: () => settings.load().then(() => settings.look())});
 Events.On("install", (event) => installer.draw(event.data));
@@ -378,7 +400,9 @@ const listener = new Listener({
   open: (onBlock) => openMicrophone(measured(onBlock), {device: settings.current?.microphone, onLost: microphoneLost}),
   transcribe: async (blocks, sampleRate) => {
     try {
-      return (await timed("earshot", {seconds: blocks.reduce((n, b) => n + b.length, 0) / sampleRate}, () => call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value))).text;
+      const got = await timed("earshot", {seconds: blocks.reduce((n, b) => n + b.length, 0) / sampleRate}, () => call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value));
+      heard(got.language);
+      return got.text;
     } catch (error) {
       error.code = error.cause?.code;
       if (error.code !== "no_speech") settings.look(false, true);

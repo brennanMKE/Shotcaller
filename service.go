@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -44,6 +45,26 @@ func (s *Service) Startup() Startup {
 
 func (s *Service) CheckEarshot(ctx context.Context) error    { return s.earshot.Check(ctx) }
 func (s *Service) CheckMouthpiece(ctx context.Context) error { return s.mouthpiece.Check(ctx) }
+
+// Languages are those that both speech servers know.
+func (s *Service) Languages(ctx context.Context) ([]string, error) {
+	hears, err := s.earshot.Languages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	speaks, err := s.mouthpiece.Languages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	both := []string{}
+	for _, code := range speaks {
+		if slices.Contains(hears, code) {
+			both = append(both, code)
+		}
+	}
+	slices.Sort(both)
+	return both, nil
+}
 
 func (s *Service) Transcribe(ctx context.Context, wav []byte, language string) (speech.Transcript, error) {
 	return s.earshot.Transcribe(ctx, wav, language)

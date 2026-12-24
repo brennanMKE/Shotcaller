@@ -42,7 +42,7 @@ type Config struct {
 // Options are the settings that are the page's to read and change.
 type Options struct {
 	Microphone string  `json:"microphone"` // the web view's device id; empty for the default
-	Language   string  `json:"language"`   // what the person speaks: en, ko, or empty for either
+	Language   string  `json:"language"`   // what the person speaks, as a code such as en; empty for any
 	Voice      string  `json:"voice"`      // female or male
 	Listening  string  `json:"listening"`  // hands-free or push-to-talk
 	Output     string  `json:"output"`     // speakers: ignore the microphone while speaking; headset: don't
@@ -92,7 +92,6 @@ func (o *Options) repair() error {
 		standard string
 		allowed  []string
 	}{
-		{"language", &o.Language, standard.Language, []string{"", "en", "ko"}},
 		{"voice", &o.Voice, standard.Voice, []string{"female", "male"}},
 		{"listening", &o.Listening, standard.Listening, []string{"hands-free", "push-to-talk"}},
 		{"output", &o.Output, standard.Output, []string{"speakers", "headset"}},
@@ -103,6 +102,11 @@ func (o *Options) repair() error {
 			wrong = errors.Join(wrong, fmt.Errorf("%s can't be %q", f.name, *f.value))
 			*f.value = f.standard
 		}
+	}
+	// The servers say which languages there are.
+	if len(o.Language) > 3 || strings.ContainsFunc(o.Language, func(r rune) bool { return r < 'a' || r > 'z' }) {
+		wrong = errors.Join(wrong, fmt.Errorf("language can't be %q", o.Language))
+		o.Language = standard.Language
 	}
 	if o.WaitMS < 0 || o.WaitMS > MaxWaitMS {
 		wrong = errors.Join(wrong, fmt.Errorf("wait_ms must be from 0 to %d", MaxWaitMS))

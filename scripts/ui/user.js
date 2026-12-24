@@ -71,7 +71,7 @@
       equal(fakes.calls.at(-1), ["StopInstall"], "stop");
       fakes.plan = {bytes: 1.5e9};
       await installing({state: "stopped"});
-      equal([text("install-start"), text("install-size"), visible("allow")], ["Try again", "Downloads 1.5 GB, once.", false], "stopped");
+      equal([text("install-start"), text("install-size"), visible("allow")], ["Continue", "Downloads 1.5 GB, once.", false], "stopped");
       await click("install-start");
       await installing({state: "failed", code: "disk_full", problem: "x"});
       equal([text("install-problem").startsWith("There is not enough free space"), visible("install-start")], [true, true], "no space");
@@ -118,6 +118,10 @@
       await choose("voice", "male"); await choose("wait", "2000");
       equal([fakes.settings.voice, fakes.settings.wait_ms], ["male", 2000], "saved");
       await choose("wait", "250");
+      equal([...$("language").options].map((o) => o.textContent), ["Any language", "Arabic (العربية)", "English", "German (Deutsch)", "Korean (한국어)"], "the languages of both servers");
+      await choose("language", "de");
+      equal([fakes.settings.language, $("language").value], ["de", "de"], "a language");
+      await choose("language", "");
       await tick("progress");
       equal([fakes.settings.progress, talk.options.progress], [false, false], "progress");
       await tick("progress");

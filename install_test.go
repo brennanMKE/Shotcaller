@@ -3,6 +3,9 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/setup"
+	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
 
 // Both servers are installed by stand-ins for their programs, and the app then
@@ -81,5 +85,17 @@ esac
 	}
 	if s.RemoveServers(t.Context()) == nil {
 		t.Error("removes what it hasn't installed")
+	}
+}
+
+func TestLanguages(t *testing.T) {
+	info := func(body string) *speech.Client {
+		web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) }))
+		t.Cleanup(web.Close)
+		return speech.NewClient("x", speech.Target{URLs: []string{web.URL}})
+	}
+	s := &Service{earshot: info(`{"languages":["af","ko","en","de"]}`), mouthpiece: info(`{"languages":["en","de","ko","xx"]}`)}
+	if got, err := s.Languages(t.Context()); err != nil || strings.Join(got, " ") != "de en ko" {
+		t.Errorf("got %v, %v", got, err)
 	}
 }

@@ -134,7 +134,7 @@ func (c *Client) Transcribe(ctx context.Context, wav []byte, language string) (T
 	return out, nil
 }
 
-// Speak asks Mouthpiece for a WAV clip of text. Language is "en" or "ko".
+// Speak asks Mouthpiece for a WAV clip of text. Language is a code such as "en".
 func (c *Client) Speak(ctx context.Context, text, language string) ([]byte, error) {
 	request := map[string]string{"text": text, "language": language, "format": "wav"}
 	if voice := c.target().Voice; voice != "" {
@@ -166,6 +166,21 @@ func Health(ctx context.Context, base string) (string, error) {
 		return "", ErrOther
 	}
 	return version, nil
+}
+
+// Languages says which languages the server in use knows, as codes such as en.
+func (c *Client) Languages(ctx context.Context) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	data, err := c.do(ctx, http.MethodGet, "/v1/info", "", nil, maxJSON)
+	if err != nil {
+		return nil, err
+	}
+	var info struct{ Languages []string }
+	if err := json.Unmarshal(data, &info); err != nil {
+		return nil, fmt.Errorf("%s: unreadable response: %w", c.name, err)
+	}
+	return info.Languages, nil
 }
 
 // Check confirms that a server of the right kind answers and accepts the token.

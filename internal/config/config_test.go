@@ -48,7 +48,7 @@ func TestOptions(t *testing.T) {
 		t.Errorf("old file: got %+v, %v", c, err)
 	}
 	// What is wrong gets its default. History stays off if the file isn't clear.
-	for bad, history := range map[string]bool{`{"voice":"robot"}`: true, `{"language":"fr"}`: true, `{"wait_ms":-5}`: true, `{"history":{"days":-1}}`: false,
+	for bad, history := range map[string]bool{`{"voice":"robot"}`: true, `{"language":"French"}`: true, `{"wait_ms":-5}`: true, `{"history":{"days":-1}}`: false,
 		`{"history":"no"}`: false, `{"earshot":{"urls":"http://a"},"history":{"on":"no"}}`: false, `{`: false} {
 		os.WriteFile(path, []byte(bad), 0o600)
 		c, err := Load(path)

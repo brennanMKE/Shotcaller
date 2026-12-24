@@ -1,19 +1,20 @@
-// Splits an answer into pieces to speak one at a time, for English and Korean.
+// Splits an answer into pieces to speak one at a time.
+import {language} from "./language.mjs";
+export {language};
 
 const abbreviations = new Set(["mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "e.g", "i.e", "approx", "no", "fig", "inc", "ltd", "jr", "sr", "a.m", "p.m"]);
 const shortest = 25; // Latin letters; shorter sentences join the next one
 
-// A Korean syllable takes about as long to say as two letters.
-const size = (text) => text.length + (text.match(/[\uac00-\ud7a3]/g)?.length ?? 0);
-
-export const language = (text) => /[\uac00-\ud7a3]/.test(text) ? "ko" : "en";
+// A Korean syllable or a Chinese character takes about as long to say as two letters.
+const size = (text) => text.length + (text.match(/[\uac00-\ud7a3\u4e00-\u9fff]/g)?.length ?? 0);
 
 export function sentences(text, longest = 400) {
   const found = [];
   for (const line of text.split(/\n+/)) {
     let start = 0;
     // An end mark counts only before a space, so 3.14 and v2.0 stay whole.
-    for (const m of line.matchAll(/[.!?…。！？]+["'”’)\]]*(?=\s|$)/g)) {
+    // The Chinese ones need none.
+    for (const m of line.matchAll(/[.!?…؟۔।]+["'”’)\]]*(?=\s|$)|[。！？]+["'”’)\]」』]*/g)) {
       if (m[0][0] === "." && !endsSentence(line.slice(start, m.index), line.slice(m.index + m[0].length))) continue;
       found.push(line.slice(start, m.index + m[0].length));
       start = m.index + m[0].length;

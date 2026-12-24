@@ -55,7 +55,7 @@ type InstallPlan struct {
 	Available bool   `json:"available"`
 	Bytes     int64  `json:"bytes"`
 	Installed bool   `json:"installed"` // by this app, on this computer
-	Problem   string `json:"problem"` // why they can't be installed now
+	Problem   string `json:"problem"`   // why they can't be installed now
 	Code      string `json:"code"`
 }
 

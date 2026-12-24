@@ -64,8 +64,8 @@
       </ol>
       <div class="row"><button id="hello" type="button" class="primary">Say hello to it</button> <button id="setup-done" type="button">Close this guide</button></div>
     </section>
-    <ul id="log"></ul>
-    <p id="partial" hidden></p>
+    <ul id="log" dir="auto"></ul>
+    <p id="partial" dir="auto" hidden></p>
   </div>
   <div id="attention" hidden>
     <section id="approvals" class="card asks" aria-label="Waiting for your permission" hidden>
@@ -214,8 +214,6 @@
     <label for="language">I speak</label>
     <select id="language">
       <option value="">Any language</option>
-      <option value="en">English</option>
-      <option value="ko">Korean</option>
     </select>
     <label for="voice">Answers in</label>
     <select id="voice">
