@@ -12,7 +12,9 @@
 - **One conversation model.** `frontend/conversation.mjs` holds what is going on and has no browser dependencies. Stopping the voice and stopping the agent are separate actions.
 - **Progress is spoken as a kind of work,** such as "I'm reading files", after 45 seconds and then once a minute. Steps contain paths and commands, which sound bad.
 - **The page is tested in the real web view** by a scripted user (`scripts/test-ui.sh`), because Node misses faults that only a browser has.
-- **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.
+- **Three ways to use the microphone.** With speakers it is ignored while the app speaks, until echo cancellation is measured (#0001). With a headset, talking stops the answer; a noise, or the app's own words, lets it go on from the sentence that was cut. Or it is open only while a button is held.
+- **The runner holds follow-ups** for CLIs that can't take one during a turn (Claude Code and OpenCode), because their own queues can't give one back. Codex adds it to the running turn.
+- **A name at the start of a request chooses the agent** for that request only. It may be misheard by a few letters, if a comma or a name ending shows that it is a name. If two agents fit, the person chooses on screen.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
 
 ## Tested on macOS 27 (M4 Pro)

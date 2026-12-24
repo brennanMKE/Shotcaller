@@ -9,6 +9,9 @@ export class Speaker {
     this.queue = [];
     this.current = null; // {item, index, sound}
     this.phrases = new Map(); // clips of fixed phrases
+    this.held = false; // someone is talking: play nothing
+    this.cut = null; // the item that pause() cut, first in the queue
+    this.recent = []; // the last sentences played
   }
 
   get speaking() { return Boolean(this.current); }
@@ -23,8 +26,37 @@ export class Speaker {
     });
   }
 
+  // Plays nothing until resume(). What is being said stops at once, and waits
+  // to go on from the sentence that was cut.
+  pause() {
+    this.held = true;
+    const cut = this.current;
+    if (!cut) return;
+    this.current = null;
+    cut.sound?.stop();
+    this.cut = {...cut.item, from: cut.index};
+    this.queue.unshift(this.cut);
+    this.onChange();
+  }
+
+  resume() {
+    this.held = false;
+    this.cut = null;
+    if (!this.current) this.#next();
+  }
+
+  // Forgets what pause() cut, because the person said something. Returns it.
+  dropCut() {
+    const cut = this.cut;
+    if (!cut || !this.queue.includes(cut)) return null;
+    this.queue = this.queue.filter((item) => item !== cut);
+    cut.resolve("stopped");
+    this.cut = null;
+    return cut;
+  }
+
   // Stops at once and drops what is waiting, or only what match() picks.
-  // Returns {text, from} to go on with the sentence that was cut, or null.
+  // Returns the item that was cut, with the sentence in from, or null.
   stop(match = () => true) {
     const dropped = this.queue.filter(match);
     this.queue = this.queue.filter((item) => !dropped.includes(item));
@@ -35,10 +67,11 @@ export class Speaker {
     cut.sound?.stop();
     cut.item.resolve("stopped");
     this.#next();
-    return {text: cut.item.text, from: cut.index};
+    return {...cut.item, from: cut.index};
   }
 
   async #next() {
+    if (this.held) return this.onChange();
     const item = this.queue.shift();
     if (!item) return this.onChange();
     if (item.fresh && !item.fresh()) {
@@ -61,6 +94,7 @@ export class Speaker {
         const sound = await this.play(result.clip);
         if (!mine()) return sound.stop();
         now.sound = sound;
+        this.recent = [...this.recent, item.parts[now.index]].slice(-6);
         item.onSound?.();
         item.onSound = null;
         await sound.done;

@@ -16,6 +16,13 @@
     <button id="again" type="button" hidden>Say it again</button>
     <button id="stop" type="button" disabled>Stop agent</button>
     <label>Agent <select id="agent" disabled></select></label>
+    <label>Microphone
+      <select id="mode">
+        <option value="speakers">Always on, with speakers</option>
+        <option value="headset">Always on, with a headset</option>
+        <option value="hold">Only while I hold a button</option>
+      </select>
+    </label>
     <label>I speak
       <select id="language">
         <option value="">Any language</option>
@@ -26,11 +33,16 @@
   </div>
   <p id="agents" role="status"></p>
   <p id="status" role="status"></p>
+  <div id="choice" class="row" role="group" aria-label="Which agent?" hidden>
+    <span>Which one do you mean?</span>
+    <span id="choices" class="row"></span>
+  </div>
   <ul id="log" aria-label="Conversation"></ul>
   <form id="compose" class="row">
     <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
     <button id="send">Send</button>
   </form>
+  <p class="hint">With a headset you can talk over an answer to stop it. With speakers the app doesn't listen while it speaks. When you hold the button, the space bar works too.</p>
   <label><input id="progress" type="checkbox"> Say how long work is going</label>
   <h2>Check this computer</h2>
   <p>Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>

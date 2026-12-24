@@ -49,7 +49,7 @@
       await send("Break something");
       fakes.runs["Break something"].reject(Object.assign(new Error("the runner is offline"), {cause: {code: "offline"}}));
       await settle();
-      equal([last("agent"), fakes.spoken.at(-1)], ["the runner is offline", "I lost the connection to that computer."], "failed");
+      equal([last("agent"), fakes.spoken.at(-1)], ["the runner is offline", "That computer isn't connected."], "failed");
       await finish();
     },
     "a spoken request": async () => {
@@ -69,6 +69,64 @@
       await click("listen");
       equal([text("status"), text("listen")], ["", "Start listening"], "off");
     },
+    "a second request, and removing it": async () => {
+      await send("Run the tests"); await send("Then deploy");
+      talk.accept(fakes.runs["Then deploy"].id, "queued"); await settle();
+      const row = document.querySelector("#log li:last-child");
+      equal([last("agent"), row.querySelector(".stop").textContent], ["Waiting for the request before it.", "Remove"], "waiting");
+      row.querySelector(".stop").click(); await settle();
+      equal([last("agent"), $("stop").disabled], ["Stopped.", false], "removed");
+      await send("stop");
+      equal([$("stop").disabled, talk.runs.at(-1).text], [true, "Then deploy"], "a typed command");
+    },
+    "another agent by name, and a choice": async () => {
+      await send("Mina, how are you?");
+      equal([fakes.runs["how are you?"].agent, last("times")], ["Mina", "Mina on This computer"], "named");
+      await answer("how are you?", "I am fine.");
+      equal(fakes.spoken.at(-1), "From Mina. I am fine.", "announced");
+      await finish();
+      const {runners} = fakes.agents;
+      fakes.agents.runners = [...runners, {...runners[0], name: "Attic"}];
+      await showAgents();
+      await send("Mina, which one are you?");
+      equal([visible("choice"), $("choices").children.length], [true, 2], "asked");
+      $("choices").children[1].click(); await settle();
+      equal([visible("choice"), fakes.runs["which one are you?"].runner], [false, "Attic"], "chosen");
+      await click("stop");
+      fakes.agents.runners = runners;
+      await showAgents();
+    },
+    "talking over an answer with a headset": async () => {
+      $("mode").value = "headset"; $("mode").dispatchEvent(new Event("change"));
+      await click("listen");
+      await send("Tell me a story"); await answer("Tell me a story", "Once upon a time there was a runner.");
+      equal(Boolean(fakes.sound), true, "speaking");
+      await say(0.4, 0.2);
+      equal([fakes.sound, text("status")], [null, "Hearing you…"], "interrupted");
+      fakes.heard.push("Make it shorter, please.");
+      await say(2, 0);
+      equal([last("you"), fakes.sound], ["Make it shorter, please.", null], "asked");
+      await click("stop"); await click("listen");
+    },
+    "holding a button to talk": async () => {
+      $("mode").value = "hold"; $("mode").dispatchEvent(new Event("change"));
+      const key = async (type) => { document.body.dispatchEvent(new KeyboardEvent(type, {code: "Space", bubbles: true, cancelable: true})); await settle(); };
+      equal(text("listen"), "Hold to talk", "ready");
+      await key("keydown");
+      equal([text("listen"), Boolean(fakes.onBlock)], ["Talk now", true], "held");
+      fakes.heard.push("Held request."); await say(1, 0.2); await key("keyup");
+      equal([last("you"), fakes.onBlock, text("listen")], ["Held request.", null, "Hold to talk"], "released");
+      await click("stop");
+      await key("keydown"); await say(0.1, 0.2); await key("keyup");
+      equal([last("you"), text("status")], ["Held request.", ""], "too short");
+      const down = new PointerEvent("pointerdown", {button: 0, bubbles: true});
+      $("listen").setPointerCapture = () => {};
+      $("listen").dispatchEvent(down); await settle();
+      equal(text("listen"), "Talk now", "pressed");
+      $("listen").dispatchEvent(new PointerEvent("pointerup", {bubbles: true})); await settle();
+      equal(fakes.onBlock, null, "let go");
+      $("mode").value = "speakers"; $("mode").dispatchEvent(new Event("change"));
+    },
     "no agents and an offline runner": async () => {
       const {runners} = fakes.agents;
       fakes.agents.runners = [{...runners[0], agents: null}];
@@ -76,7 +134,7 @@
       equal([$("send").disabled, text("agents").startsWith("No agent is set up.")], [true, true], "no agents");
       fakes.agents.runners = [{...runners[0], online: false}];
       await showAgents();
-      equal([$("send").disabled, $("agent").selectedOptions[0].textContent], [true, "Elliot on This computer (offline)"], "offline");
+      equal([$("send").disabled, $("agent").selectedOptions[0].textContent], [true, "Elliot on This computer (claude, offline)"], "offline");
       fakes.agents.runners = runners;
       await showAgents();
       equal($("send").disabled, false, "back");

@@ -12,6 +12,9 @@ button { padding: .45rem 1rem; justify-self: start; }
 #log .you, #log .agent { padding: .6rem .8rem; border-radius: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 #log .you { background: light-dark(#dde9f7, #24405c); justify-self: end; }
 #log .agent { background: light-dark(#efefef, #333); }
+#log .stop { font-size: .85rem; padding: .2rem .7rem; }
+.hint { font-size: .9rem; opacity: .8; }
+#status[data-live]::before { content: "● "; color: light-dark(#a3201a, #ff9c94); }
 #log .times { font-size: .85rem; opacity: .75; }
 [hidden] { display: none !important; }
 [data-error], [data-failed] { color: light-dark(#a3201a, #ff9c94); }

@@ -90,6 +90,32 @@ test("stopping one kind lets the rest play", async () => {
   assert.deepEqual([r.played, r.overlap], [[A, B], false]);
 });
 
+test("pausing goes on with the sentence that was cut, before the rest", async () => {
+  const r = rig();
+  const done = r.speaker.say({text: `${A} ${B}`});
+  r.speaker.say({text: C});
+  await settle(); await r.finish();
+  r.speaker.pause(); await settle();
+  assert.deepEqual([r.played, r.sound, r.speaker.speaking], [[A, B], null, false]);
+  r.speaker.say({text: "Something new."}); await settle(); // waits too
+  assert.equal(r.played.length, 2);
+  r.speaker.resume(); await settle();
+  await r.finish(); await r.finish(); await r.finish();
+  assert.deepEqual([r.played, await done, r.overlap], [[A, B, B, C, "Something new."], "done", false]);
+});
+
+test("after a real interruption only the cut item is forgotten", async () => {
+  const r = rig();
+  const done = r.speaker.say({text: A});
+  r.speaker.say({text: C});
+  await settle();
+  r.speaker.pause();
+  assert.equal(r.speaker.dropCut().text, A);
+  assert.equal(r.speaker.dropCut(), null);
+  r.speaker.resume(); await settle();
+  assert.deepEqual([r.played, await done, r.speaker.recent], [[A, C], "stopped", [A, C]]);
+});
+
 test("stale items are dropped and fixed phrases are made once", async () => {
   const r = rig();
   const first = r.speaker.say({text: A, fixed: true});
