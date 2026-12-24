@@ -50,8 +50,14 @@ if [ -n "$notary" ]; then
 fi
 
 if [ "$target" = dmg ] && [ -z "${EARSHOT_PROGRAM:-}${MOUTHPIECE_PROGRAM:-}" ]; then
+  rm -rf build/servers/earshot build/servers/mouthpiece # an earlier version's
   scripts/servers.sh build/servers
-  EARSHOT_PROGRAM=build/servers/earshot MOUTHPIECE_PROGRAM=build/servers/mouthpiece
+  if [ -e build/servers/earshot ] && [ -e build/servers/mouthpiece ]; then
+    EARSHOT_PROGRAM=build/servers/earshot MOUTHPIECE_PROGRAM=build/servers/mouthpiece
+  elif [ -n "$notary" ]; then
+    echo "build/darwin/servers.txt must name both servers for a release" >&2
+    exit 2
+  fi
 fi
 version=$(cat internal/version/VERSION)
 app=build/bin/Shotcaller.app
