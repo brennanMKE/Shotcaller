@@ -16,7 +16,7 @@
 | Page in the web view | Secure context at `wails://localhost` |
 | `AudioWorklet` | Works: 48 kHz, 960-sample blocks |
 | Microphone outside an app bundle | Not available: `navigator.mediaDevices` is missing |
-| Microphone in the app bundle | **Not known.** The check waits at the microphone. The screen was locked, so nobody could answer a permission prompt |
+| Microphone in the app bundle | Works. Brennan spoke to the app, and the end of the turn was detected well (their impression, no measurements) |
 | Echo cancellation on real speakers | **Not known** |
 | Claude Code (Haiku) in the sandbox | 2.9 s for a first answer that read a file, 1.0 s for a follow-up in the same session |
 | The loop without a microphone | Works in English and Korean, see below |
