@@ -45,7 +45,16 @@ jobs:
         run: node --test frontend/*.test.mjs
       - name: Build the macOS app
         if: runner.os == 'macOS'
-        run: scripts/build-mac.sh
+        env:
+          SIGN_IDENTITY: "-" # no certificate here, so this image is only a test
+        run: |
+          scripts/build-mac.sh dmg
+          mkdir mounted
+          hdiutil attach -nobrowse -readonly -mountpoint mounted build/bin/Shotcaller-*.dmg
+          ditto mounted/Shotcaller.app /Applications/Shotcaller.app
+          hdiutil detach mounted
+          codesign --verify --deep --strict /Applications/Shotcaller.app
+          test "$(/Applications/Shotcaller.app/Contents/MacOS/shotcaller-runner --version)" = "shotcaller-runner $(cat internal/version/VERSION)"
       - name: Build
         if: runner.os != 'macOS'
         shell: bash

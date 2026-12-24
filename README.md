@@ -54,6 +54,19 @@ Needs Go, Claude Code (signed in), and Earshot and Mouthpiece servers on a priva
 
 Tests: `go test ./... && node --test frontend/*.test.mjs`. To also ask real agents, add `SHOTCALLER_LIVE_CLIS="claude:haiku codex"`. `SHOTCALLER_LIVE=1` runs the whole loop with real speech servers.
 
+## Packages
+
+The version is in `internal/version/VERSION`. The app, the runner (`shotcaller-runner --version`) and every package take it from there. Packages go to `build/bin`.
+
+**macOS** (Apple Silicon, macOS 13 or later). `scripts/build-mac.sh dmg` signs with the Developer ID certificate in your keychain and makes a disk image. Other Macs open it only if Apple has notarized it:
+
+```sh
+xcrun notarytool store-credentials shotcaller-notary   # once; asks for your key
+NOTARY_PROFILE=shotcaller-notary scripts/build-mac.sh dmg
+```
+
+There are no automatic updates. Install a newer version over the old one; settings are kept.
+
 ## Compared with Agora
 
 [Agora](https://github.com/Kolonnade/Agora) is a hosted website where people and agents share rooms, and its runners connect to that server. Shotcaller borrows the runner idea, but the runners connect to an app on your desktop, for one person, by voice. It needs no Agora server, PostgreSQL or S3.

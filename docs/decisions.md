@@ -11,6 +11,9 @@
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
 - **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
+- **The macOS app is for Apple Silicon only.** A universal build is possible, and compiles, but makes the two programs about twice as large (62 MB instead of 30 MB), and no Intel Mac is available to test it. macOS 26 is the last version for Intel Macs, and the speech servers need Apple Silicon anyway.
+- **One entitlement: `com.apple.security.device.audio-input`,** for the app. The web view's JIT runs in Apple's own process. The runner has none: hardened runtime does not pass to the agent CLIs it starts, and Seatbelt works without one. Agents cannot send Apple Events to other apps, because the app does not ask for that.
+- **No automatic updates yet.** People install a newer version over the old one. An updater needs a public place for releases and one more signing key to protect, which is not worth it before there are users. The app does not check for new versions, and does not say it does.
 
 ## Tested on macOS 27 (M4 Pro)
 
@@ -26,6 +29,8 @@
 | OpenCode 2.6.5 | **Does not work:** Karyatid 0.1.0 refuses its server (#0027) |
 | Typed request, stop, and follow-up in the real page | Works. Playback was left out, because a locked screen suspends the page's timers and sound |
 | The loop without a microphone | Works in English and Korean, see below |
+| Developer ID signature, hardened runtime | The app and the runner start from a copy taken out of the disk image. The web view loads; behind the locked screen the audio check stops at the same step as it does without the hardened runtime. Karyatid's Seatbelt tests and this repo's runner tests, with fake agents, pass when signed the same way |
+| Notarization, another Mac, the microphone in the signed app | Not tested |
 | A complete request from a person speaking | Not tested |
 
 ### The loop without a microphone

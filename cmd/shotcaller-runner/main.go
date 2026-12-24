@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -14,10 +15,15 @@ import (
 	"syscall"
 
 	"github.com/brennanMKE/Shotcaller/internal/runner"
+	"github.com/brennanMKE/Shotcaller/internal/version"
 )
 
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("shotcaller-runner", version.Version)
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
