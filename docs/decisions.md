@@ -63,9 +63,9 @@
 | English | 2.9 s | 4.1 s (first request after the server started) | 3.4 s | 0.1 s |
 | Korean | 8.9 s | 1.1 s | 3.1 s | 0.1 s |
 
-These were measured with the old detector: add the 1.2 s of quiet that ends a turn.
+These were measured with the old detector: add the 1.2 s of quiet that ends a turn. The Korean transcript had one wrong word and a repeated sentence; the answer was still right.
 
-With the present one, on 2026-12-24 on the same Mac, clips played in real time to the listener and transcribed by the real Earshot: a 5.6 s English request was ready 1.9 s after the speech ended, and a Korean one 1.6 s. That includes the wait for more. A pause of 1 s inside a request did not end it. The Korean transcript had one wrong word and a repeated sentence; the answer was still right. The app shows the same times under each answer.
+With the present one, on 2026-12-24 on the same Mac, clips played in real time to the listener and transcribed by the real Earshot: a 5.6 s English request was ready 1.9 s after the speech ended, and a Korean one 1.6 s. That includes the wait for more. A pause of 1 s inside a request did not end it. The app shows such times under each answer.
 
 ## Tested on Windows and Linux
 

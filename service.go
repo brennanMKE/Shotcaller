@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"runtime"
+	"sync"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -22,6 +23,8 @@ type Service struct {
 	history    history
 	settings   *settings
 	reportPath string
+	reporting  sync.Mutex // held to write the report
+	reported   bool       // the complete report is written
 	problem    string // why the settings could not be used
 }
 
@@ -113,10 +116,15 @@ func (s *Service) SaveCheck(report string, done bool) error {
 	if s.reportPath == "" {
 		return nil
 	}
+	s.reporting.Lock()
+	defer s.reporting.Unlock()
+	if s.reported { // calls can overtake each other
+		return nil
+	}
 	if err := os.WriteFile(s.reportPath, []byte(report+"\n"), 0o600); err != nil {
 		return err
 	}
-	if done {
+	if s.reported = done; done {
 		application.Get().Quit()
 	}
 	return nil
