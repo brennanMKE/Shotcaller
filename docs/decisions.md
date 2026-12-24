@@ -12,7 +12,9 @@
 - **An answer nobody has seen stays with the runner.** The app confirms it when a person has seen it, so quitting or a crash before that loses nothing. If History is on, the answer is stored there as soon as it arrives.
 - **The runner's service belongs to the user,** because agent CLIs keep their sign-in there.
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
-- **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
+- **Turn detection comes from Earshot.** `frontend/earshot` is a copy of its modules at one commit, updated with `scripts/update-earshot.sh`. Speech is transcribed at each pause of 0.6 s. A turn ends after the pause chosen in Settings (1.2 s), or 1.3 s later if the text looks unfinished.
+- **A turn with a piece that could not be transcribed is held**, never sent without that piece. **Try again** or simply saying more transcribes it again.
+- **Stop listening** sends a sentence that was already complete, and forgets half a one. Holding a button still sends one clip, without looking for pauses.
 - **One conversation model.** `frontend/conversation.mjs` holds what is going on and has no browser dependencies. Stopping the voice and stopping the agent are separate actions.
 - **Progress is spoken as a kind of work,** such as "I'm reading files", after 45 seconds and then once a minute. Steps contain paths and commands, which sound bad.
 - **The page is tested in the real web view** by a scripted user (`scripts/test-ui.sh`), because Node misses faults that only a browser has.
@@ -61,7 +63,7 @@
 | English | 2.9 s | 4.1 s (first request after the server started) | 3.4 s | 0.1 s |
 | Korean | 8.9 s | 1.1 s | 3.1 s | 0.1 s |
 
-Add the 1.2 s of quiet that ends a turn. The Korean transcript had one wrong word and a repeated sentence; the answer was still right. The app shows the same times under each answer.
+These were measured with the old detector: add the 1.2 s of quiet that ends a turn. The Korean transcript had one wrong word and a repeated sentence; the answer was still right. The app shows the same times under each answer.
 
 ## Tested on Windows and Linux
 
@@ -79,5 +81,5 @@ CI runs the app with `--check` on both, with virtual sound devices, and keeps ea
 - Not tested: real hardware, permission prompts, and conversations with an agent.
 - WebKitGTK keeps sound suspended until a click or until the page is recording. **Start listening** and **Send** are clicks, so normal use is not affected.
 - Linux needs GTK 4, WebKitGTK 6.0, and the GStreamer base, good and bad plugins with PulseAudio support. The exact packages are in `.github/workflows/ci.yml`. The runner has no user namespaces, so CI turns WebKit's sandbox off for the bare program. Users should not.
-- CI also installs the packages and checks audio with the installed app. On Linux that is with WebKit's sandbox on. **Added on 2026-12-23 and not run yet.** Installing the WebView2 runtime where it is missing is not tested, because CI's Windows has it.
+- CI also installs the packages and checks audio with the installed app. On Linux that is with WebKit's sandbox on. Both pass. Installing the WebView2 runtime where it is missing is not tested, because CI's Windows has it.
 - Windows needs the WebView2 runtime, and microphone access for desktop apps turned on in its privacy settings.

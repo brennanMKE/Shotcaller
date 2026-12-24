@@ -6,7 +6,7 @@
 
 - **"Could not use the microphone":** allow it for Shotcaller in the system's settings. On a Mac: System Settings > Privacy & Security > Microphone. Then open Shotcaller again.
 - **It hears nothing:** choose the microphone in Settings, and look at its level in the system's sound settings.
-- **It sends before you have finished:** choose a longer pause in Settings.
+- **It sends before you have finished:** choose a longer pause in Settings. After a sentence that sounds unfinished, it waits 1.3 seconds longer by itself.
 - **It reacts to the room:** choose **Only while I hold a button**.
 
 ## It answers itself

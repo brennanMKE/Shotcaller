@@ -64,9 +64,9 @@ Agent answers contain code, paths, tables and Markdown that sound bad aloud. Ask
 
 Mouthpiece takes plain text in `en` or `ko`, up to 2,000 characters by default. Send a sentence at a time so sound starts sooner, and choose the language from the text. For long work, speak a brief acknowledgment, then only important progress. The app should state that the voice is computer-generated, as Mouthpiece asks.
 
-## Listening: depends on unfinished Earshot work
+## Listening
 
-Earshot transcribes whole clips today. End-of-turn detection is specified there but **not built**. See `issues/0001.md` to `0006.md` in the Earshot repository:
+End-of-turn detection belongs to Earshot. Shotcaller has a copy in `frontend/earshot` (see `decisions.md`), and its own microphone capture. It is specified in `issues/0001.md` to `0006.md` in the Earshot repository:
 
 | Issue | Provides |
 |---|---|

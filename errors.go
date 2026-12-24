@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net"
 
 	"github.com/brennanMKE/Shotcaller/internal/hub"
 	"github.com/brennanMKE/Shotcaller/internal/listener"
@@ -13,6 +14,7 @@ import (
 func errorCode(err error) string {
 	var server *speech.Error
 	var request *hub.Error
+	var connection *net.OpError
 	switch {
 	case errors.As(err, &request):
 		return request.Code // such as offline, interrupted, away or unknown
@@ -32,6 +34,8 @@ func errorCode(err error) string {
 		return "no_network"
 	case errors.As(err, &server):
 		return server.Code // as in the servers' contracts, such as no_speech
+	case errors.As(err, &connection) && !connection.Timeout():
+		return "network" // may work in a moment
 	}
 	return "failed"
 }

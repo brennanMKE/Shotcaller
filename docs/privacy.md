@@ -4,7 +4,7 @@
 
 | What | Goes to | Stored |
 |---|---|---|
-| Your speech | Your Earshot server, after each turn | Never by Shotcaller |
+| Your speech | Your Earshot server, at each pause while the app listens, also if you then discard it | Never by Shotcaller |
 | Your requests, and what the agent reads to answer them | The runner, then the provider of its CLI, such as Anthropic or OpenAI, under your own account | In Shotcaller's history on this computer, and in the CLI's own records |
 | Spoken answers | Your Mouthpiece server | Never as sound |
 | Full answers | This computer | In Shotcaller's history. A runner keeps an answer until you have seen it, for at most 7 days |

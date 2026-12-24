@@ -21,7 +21,8 @@ export class Conversation {
     now = () => performance.now(), newID = () => crypto.randomUUID()}) {
     Object.assign(this, {speaker, ask, interrupt, agents, selected, select, chime, onChange, onEnd, onAway, elsewhere, options, setTimer, clearTimer, now, newID});
     this.microphone = "off"; // off, waiting, on
-    this.hearing = false;
+    this.hearing = false; // or "speaking", "transcribing", "waiting" for more
+    this.partial = ""; // the words so far of who is speaking
     this.finishing = 0; // turns that are being transcribed
     this.turns = Promise.resolve(); // so that turns are handled in order
     this.runs = []; // oldest first
@@ -41,7 +42,7 @@ export class Conversation {
   }
 
   get phase() {
-    if (this.hearing) return "hearing";
+    if (this.hearing) return {transcribing: "finishing turn", waiting: "pausing"}[this.hearing] ?? "hearing";
     if (this.finishing) return "finishing turn";
     if (this.speaker.speaking) return "speaking";
     if (this.active.length) return "working";
@@ -59,12 +60,16 @@ export class Conversation {
     this.onChange();
   }
 
-  // Someone began to speak, or it was only a noise.
+  // Someone speaks or pauses, or it was only a noise.
   hear(on) {
     if (on === this.hearing) return;
+    const before = this.hearing;
     this.hearing = on;
-    if (on) this.speaker.pause();
-    else this.#rest();
+    if (on && !before) this.speaker.pause();
+    if (!on) {
+      this.partial = "";
+      this.#rest();
+    }
     this.onChange();
   }
 
@@ -73,10 +78,11 @@ export class Conversation {
     if (!this.hearing && !this.finishing) this.speaker.resume();
   }
 
-  // Takes what someone said. transcribe() gives a promise of the text.
-  turn(transcribe) {
-    const start = this.now();
+  // Takes what someone said. transcribe() gives a promise of the text. start is
+  // when they stopped speaking.
+  turn(transcribe, start = this.now()) {
     this.hearing = false;
+    this.partial = "";
     this.finishing++;
     const before = this.unheard && this.problem;
     this.problem = this.doubted = "";

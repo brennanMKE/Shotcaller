@@ -132,6 +132,7 @@ const phases = {
   "idle": "",
   "listening": "Listening. The microphone is on.",
   "hearing": "Hearing you…",
+  "pausing": "Go on, or wait…",
   "finishing turn": "Transcribing…",
   "working": "Working…",
   "speaking": "Speaking in a computer-generated voice…",
@@ -159,6 +160,8 @@ function draw() {
   $("quiet").disabled = !speaker.speaking;
   $("again").hidden = !talk.silenced;
   $("stop").disabled = !talk.stoppable.length;
+  $("partial").hidden = !talk.partial;
+  $("partial").textContent = `${talk.partial} …`;
   $("doubted").hidden = !talk.doubted;
   $("doubted-text").textContent = `Heard “${talk.doubted}”, which the app had just said itself.`;
   $("send").disabled = checking || !chosen()?.online;
@@ -319,11 +322,20 @@ async function testServers() {
 
 const listener = new Listener({
   open: (onBlock) => openMicrophone(onBlock, {device: settings.current?.microphone, onLost: microphoneLost}),
-  onTurn: (blocks, sampleRate) => {
+  transcribe: async (blocks, sampleRate) => {
+    try {
+      return (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text;
+    } catch (error) {
+      error.code = error.cause?.code;
+      throw error;
+    }
+  },
+  onTurn: (text, ended) => {
     problem = "";
-    talk.turn(async () => (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text);
+    talk.turn(text, ended);
   },
   onHearing: (on) => talk.hear(on),
+  onPartial: (partial) => talk.set({partial}),
   deaf: () => mode() === "speakers" && speaker.sounding,
   silence: () => (settings.current?.pause_ms ?? 1200) / 1000,
 });
@@ -415,7 +427,7 @@ Events.On("action", ({data}) => actions[data]?.());
 $("done").addEventListener("click", () => listener.finish());
 $("retry").addEventListener("click", () => talk.retry());
 $("discard").addEventListener("click", () => {
-  if (!talk.hearing) return talk.forget();
+  if (!talk.hearing) talk.forget();
   listener.discard();
   if (pressed) { // the press is over too
     pressed = latched = false;

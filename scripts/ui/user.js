@@ -13,12 +13,13 @@
       waitingFor = "";
     }
   };
-  // Says what hangs, if timers and other calls still work.
-  setInterval(() => {
-    const stuck = now;
-    const call = waitingFor;
-    setTimeout(() => { if (now === stuck && call && waitingFor === call) { now = `${stuck} [no answer to ${call}, found at ${new Date().toISOString()}]`; save(false); now = stuck; } }, 5000);
-  }, 5000);
+  // Go asks a page that takes too long what it waits for.
+  Events.On("probe", () => {
+    const step = now;
+    now = `${step} [waits for ${waitingFor || "something else"}; now ${new Date().toISOString()}, ${document.visibilityState}]`;
+    save(false);
+    now = step;
+  });
   const text = (id) => $(id).textContent;
   const visible = (id) => !$(id).hidden && $(id).getClientRects().length > 0;
   const equal = (got, want, what) => {
@@ -194,8 +195,10 @@
       fakes.heard.push("Run the tests, please.");
       await say(1, 0); await say(1, 0.2);
       equal(text("status"), "Hearing you…", "hearing");
-      await say(2, 0);
-      equal(last("you"), "Run the tests, please.", "request");
+      await say(0.7, 0); await say(0.1, 0);
+      equal([text("status"), text("partial"), visible("done")], ["Go on, or wait…", "Run the tests, please. …", true], "a pause");
+      await say(1.2, 0);
+      equal([last("you"), visible("partial")], ["Run the tests, please.", false], "request");
       await answer("Run the tests, please.", "They all pass.");
       await finish();
       equal(text("status"), "Listening. The microphone is on.", "listening again");
@@ -204,9 +207,9 @@
       equal([text("status"), last("you")], ["Listening. The microphone is on.", "Run the tests, please."], "noise");
       await say(1, 0.2); await click("discard");
       equal([text("status"), visible("done")], ["Listening. The microphone is on.", false], "discarded");
-      fakes.heard.push(Object.assign(new Error("Earshot is busy"), {cause: {code: "busy"}}), "Sent by hand.");
+      fakes.heard.push(Object.assign(new Error("Earshot refused it"), {cause: {code: "unauthorized"}}), "Sent by hand.");
       await say(1, 0.2); await click("done");
-      equal([text("status"), visible("fix")], ["Earshot is busy", true], "not transcribed");
+      equal([text("status"), visible("fix")], ["Earshot refused it", true], "not transcribed");
       await click("retry");
       equal([last("you"), visible("retry")], ["Sent by hand.", false], "tried again");
       await click("stop");
