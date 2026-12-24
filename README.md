@@ -8,7 +8,7 @@ Talk to your agents. Shotcaller is a desktop app that listens, works out when yo
 
 *Example content.*
 
-> **Status: before the first release.** There is no download yet, so you [build it yourself](docs/building.md). The [issues](issues/Issues.md) say what is missing.
+> **Status: early.** [Download](https://github.com/brennanMKE/Shotcaller/releases) it for macOS, Windows or Ubuntu, or [build it yourself](docs/building.md). The [issues](issues/Issues.md) say what is missing.
 
 ## How it works
 
@@ -32,7 +32,7 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 ## What you need
 
 - A Mac with macOS 13 or later and Apple Silicon, a PC with Windows 10 or later, or Ubuntu 24.04, for the app.
-- An Apple Silicon Mac that runs [Earshot](https://github.com/brennanMKE/Earshot#run-locally) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece#run-locally). It can be the same Mac. Shotcaller reaches them only at private or Tailscale addresses.
+- An Apple Silicon Mac that runs [Earshot](https://github.com/brennanMKE/Earshot#run-locally) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece#run-locally). It can be the same Mac. Shotcaller 0.1.0 is made for [Earshot 0.1.0](https://github.com/brennanMKE/Earshot/releases/tag/v0.1.0) and [Mouthpiece 0.1.0](https://github.com/brennanMKE/Mouthpiece/releases/tag/v0.1.0). It reaches them only at private or Tailscale addresses.
 - Claude Code, Codex or OpenCode 2.6 or later, signed in, on the computer where agents work. On Windows that has to be [another computer](docs/runner.md).
 
 ## Your first conversation
