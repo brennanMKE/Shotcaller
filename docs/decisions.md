@@ -9,6 +9,9 @@
 - **A request is never run twice.** If the runner restarts during a request, the request fails and the person asks again.
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
+- **One conversation model.** `frontend/conversation.mjs` holds what is going on and has no browser dependencies. Stopping the voice and stopping the agent are separate actions.
+- **Progress is spoken as a kind of work,** such as "I'm reading files", after 45 seconds and then once a minute. Steps contain paths and commands, which sound bad.
+- **The page is tested in the real web view** by a scripted user (`scripts/test-ui.sh`), because Node misses faults that only a browser has.
 - **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
 

@@ -85,13 +85,13 @@ func run() error {
 	app := application.New(application.Options{
 		Name:        "Shotcaller",
 		Description: "Talk to your coding agents",
-		Services: []application.Service{application.NewService(&Service{
+		Services: []application.Service{application.NewServiceWithOptions(&Service{
 			start:      start,
 			earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
 			mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
 			reportPath: *reportPath,
 			problem:    problem,
-		})},
+		}, application.ServiceOptions{MarshalError: marshalError})},
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// Answers are spoken without a click.

@@ -53,6 +53,17 @@ jobs:
           go build -tags production -o "build/bin/shotcaller$(go env GOEXE)" .
           go build -o "build/bin/shotcaller-runner$(go env GOEXE)" ./cmd/shotcaller-runner
 
+      - name: Test the page in the real web view
+        shell: bash
+        env:
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1" # no user namespaces on the Linux runner
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            timeout 300 xvfb-run -a dbus-run-session -- scripts/test-ui.sh
+          else
+            scripts/test-ui.sh
+          fi
+
       # The audio checks use virtual devices. They show whether the web view can
       # capture and play, not how real hardware or its echo behaves.
       - name: Check audio on Linux

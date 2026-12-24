@@ -54,3 +54,20 @@ export async function play(bytes) {
   source.start();
   return {done, stop: () => source.stop(), seconds: source.buffer.duration};
 }
+
+// Two soft notes: the request was heard.
+export async function chime() {
+  const ctx = await audioContext();
+  for (const [i, pitch] of [660, 880].entries()) {
+    const at = ctx.currentTime + i * 0.09;
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    tone.frequency.value = pitch;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.08, at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.16);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(at);
+    tone.stop(at + 0.17);
+  }
+}

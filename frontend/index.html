@@ -12,7 +12,9 @@
   <h1>Shotcaller</h1>
   <div class="row">
     <button id="listen" type="button" aria-pressed="false">Start listening</button>
-    <button id="stop" type="button" disabled>Stop answer</button>
+    <button id="quiet" type="button" disabled>Stop speaking</button>
+    <button id="again" type="button" hidden>Say it again</button>
+    <button id="stop" type="button" disabled>Stop agent</button>
     <label>Agent <select id="agent" disabled></select></label>
     <label>I speak
       <select id="language">
@@ -29,9 +31,11 @@
     <input id="text" aria-label="Type a request" placeholder="Or type a request" autocomplete="off">
     <button id="send">Send</button>
   </form>
+  <label><input id="progress" type="checkbox"> Say how long work is going</label>
   <h2>Check this computer</h2>
   <p>Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>
   <button id="check" type="button">Run check</button>
+  <p id="checking" role="status"></p>
   <ul id="results"></ul>
 </main>
 </body>

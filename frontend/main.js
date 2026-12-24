@@ -1,31 +1,89 @@
 import {Call, Events} from "/wails/runtime.js";
 import {encodeWAV, fromBase64, toBase64} from "./audio.mjs";
 import {checkComputer} from "./check.js";
-import {openMicrophone, play} from "./microphone.js";
+import {Conversation} from "./conversation.mjs";
+import {chime, openMicrophone, play} from "./microphone.js";
+import {Speaker} from "./speaker.mjs";
 import {TurnDetector} from "./turn.mjs";
 
 const call = (method, ...args) => Call.ByName(`main.Service.${method}`, ...args);
 const $ = (id) => document.getElementById(id);
 const describe = (error) => error?.message || String(error);
 
-let microphone = null; // open while listening is on
-let busy = false; // a request is being transcribed, answered or spoken
-let playing = null;
-let request = null; // the id of the request an agent has
 let agents = {runners: [], problem: "", settings: ""};
-let stopped = false; // the user stopped the current request
+let microphone = null; // open while listening is on
+let checking = false;
+let problem = ""; // shown until the next request
 
-function show(message, error = false) {
-  $("status").textContent = message;
-  $("status").toggleAttribute("data-error", error);
+const speaker = new Speaker({
+  synth: async (text, language) => fromBase64(await call("Speak", text, language)),
+  play,
+  onChange: () => draw(),
+  onError: (error) => fail(`Could not speak: ${describe(error)}`),
+});
+const talk = new Conversation({
+  speaker,
+  ask: ({id, to, text}) => call("Ask", id, to.runner, to.agent, text),
+  interrupt: (id) => call("Interrupt", id),
+  chime: () => chime().catch(() => {}),
+  onChange: () => draw(),
+});
+
+function fail(message) {
+  problem = message;
+  draw();
 }
 
-function update() {
-  $("listen").textContent = microphone ? "Stop listening" : "Start listening";
-  $("listen").setAttribute("aria-pressed", String(Boolean(microphone)));
-  $("stop").disabled = !busy;
-  $("check").disabled = busy;
-  $("send").disabled = busy || !chosen()?.online;
+const phases = {
+  "idle": "",
+  "listening": "Listening. The microphone is on.",
+  "hearing": "Hearing you…",
+  "finishing turn": "Transcribing…",
+  "working": "Working…",
+  "speaking": "Speaking in a computer-generated voice…",
+};
+
+function draw() {
+  const phase = talk.phase;
+  const step = talk.active.at(-1)?.step;
+  $("status").textContent = problem || (talk.microphone === "waiting" ? "Waiting for the microphone…" :
+    phase === "working" && step ? step : phases[phase]);
+  $("status").toggleAttribute("data-error", Boolean(problem));
+  $("listen").textContent = talk.microphone === "on" ? "Stop listening" : "Start listening";
+  $("listen").setAttribute("aria-pressed", String(talk.microphone === "on"));
+  $("listen").disabled = checking || talk.microphone === "waiting";
+  $("quiet").disabled = !speaker.speaking;
+  $("again").hidden = !talk.replay;
+  $("stop").disabled = !talk.active.some((r) => r.state === "working");
+  $("send").disabled = checking || Boolean(talk.active.length) || !chosen()?.online;
+  $("check").disabled = checking || Boolean(talk.active.length) || speaker.speaking;
+  drawLog();
+}
+
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+
+function drawLog() {
+  const log = $("log");
+  for (const run of talk.runs) {
+    let item = document.getElementById(`run-${run.id}`);
+    if (!item) {
+      item = document.createElement("li");
+      item.id = `run-${run.id}`;
+      for (const part of ["you", "agent", "times"]) item.append(Object.assign(document.createElement("p"), {className: part}));
+      item.firstChild.textContent = run.text;
+      log.append(item);
+    }
+    const [, agent, times] = item.children;
+    const text = run.answer ?? (run.state === "failed" ? run.error : run.state === "stopped" ? "Stopped." : "");
+    if (agent.textContent !== text) {
+      agent.textContent = text;
+      agent.toggleAttribute("data-error", run.state === "failed");
+      item.scrollIntoView({block: "end"});
+    }
+    agent.hidden = !text;
+    times.textContent = Object.entries(run.times).map(([k, v]) => `${k} ${seconds(v)}`).join(" · ");
+    times.hidden = !run.answer;
+  }
 }
 
 // Runner and agent names can contain anything, so options carry them as JSON.
@@ -54,129 +112,81 @@ async function showAgents() {
   else if (!online) note = "Starting the runner…";
   $("agents").textContent = note;
   $("agents").toggleAttribute("data-error", Boolean(agents.problem));
-  update();
-}
-
-const ready = () => show(microphone ? "Listening. The microphone is on." : "");
-
-function say(who, text) {
-  const item = document.createElement("li");
-  item.className = who;
-  item.textContent = text;
-  $("log").append(item);
-  item.scrollIntoView({block: "end"});
+  draw();
 }
 
 async function toggleListening() {
+  problem = "";
   if (microphone) {
     microphone.stop();
     microphone = null;
-    update();
-    if (!busy) ready();
+    talk.set({microphone: "off", hearing: false});
     return;
   }
-  $("listen").disabled = true;
-  show("Waiting for the microphone…");
+  talk.set({microphone: "waiting"});
   try {
     let detector = null;
     const opened = await openMicrophone((block) => {
       if (!detector) return;
       // Until echo cancellation is proven, ignore sound while busy, or the
       // app would answer its own voice.
-      if (busy) return detector.reset();
+      if (talk.finishing || talk.active.length || speaker.speaking) return detector.reset();
       const turn = detector.push(block);
-      if (turn) takeTurn(() => transcribe(turn, opened.sampleRate));
-      else if (detector.hearing) show("Hearing you…");
+      if (turn) takeTurn(turn, opened.sampleRate);
+      else if (detector.hearing !== talk.hearing) talk.set({hearing: detector.hearing});
     });
     detector = new TurnDetector(opened.sampleRate);
     microphone = opened;
-    ready();
+    talk.set({microphone: "on"});
   } catch (error) {
-    show(`Could not use the microphone: ${describe(error)}`, true);
+    talk.set({microphone: "off"});
+    fail(`Could not use the microphone: ${describe(error)}`);
   }
-  $("listen").disabled = false;
-  update();
 }
 
-async function transcribe(blocks, sampleRate) {
-  show("Transcribing…");
-  const wav = toBase64(encodeWAV(blocks, sampleRate));
+async function takeTurn(blocks, sampleRate) {
+  const start = performance.now();
+  problem = "";
+  talk.set({hearing: false, finishing: true});
+  let text = "";
   try {
-    return (await call("Transcribe", wav, $("language").value)).text.trim();
+    const wav = toBase64(encodeWAV(blocks, sampleRate));
+    text = (await call("Transcribe", wav, $("language").value)).text.trim();
   } catch (error) {
-    if (describe(error).includes("(no_speech)")) return "";
-    throw error;
+    if (error.cause?.code !== "no_speech") problem = describe(error);
   }
+  talk.set({finishing: false});
+  if (text) request(text, performance.now() - start);
 }
 
-// One request, from words to spoken answer.
-async function takeTurn(getText) {
-  if (busy) return;
-  const times = [];
-  let from = performance.now();
-  const lap = (name) => {
-    const now = performance.now();
-    times.push(`${name} ${((now - from) / 1000).toFixed(1)} s`);
-    from = now;
-  };
-  busy = true;
-  stopped = false;
-  update();
-  try {
-    const text = await getText();
-    lap("text");
-    if (text && !stopped) {
-      say("you", text);
-      const to = chosen();
-      if (!to) throw new Error("There is no agent to ask.");
-      show("Working…");
-      request = crypto.randomUUID();
-      const answer = await call("Ask", request, to.runner, to.agent, text).finally(() => { request = null; });
-      lap("answer");
-      say("agent", answer.full);
-      if (!stopped) await speak(answer.spoken, () => lap("sound"));
-      say("times", times.join(" · "));
-    }
-    ready();
-  } catch (error) {
-    if (stopped) ready();
-    else show(describe(error), true);
-  }
-  playing = null;
-  busy = false;
-  update();
-}
-
-async function speak(text, onSound) {
-  show("Speaking in a computer-generated voice…");
-  // Mouthpiece needs a language: Hangul means Korean.
-  const language = /[\uac00-\ud7a3]/.test(text) ? "ko" : "en";
-  const audio = fromBase64(await call("Speak", text, language));
-  if (stopped) return;
-  playing = await play(audio);
-  onSound();
-  await playing.done;
+function request(text, heard) {
+  const to = chosen();
+  if (!to) return fail("There is no agent to ask.");
+  problem = "";
+  talk.request(text, to, heard);
 }
 
 $("listen").addEventListener("click", toggleListening);
-
-$("stop").addEventListener("click", () => {
-  stopped = true;
-  playing?.stop();
-  if (request) call("Interrupt", request);
-});
-
+$("quiet").addEventListener("click", () => talk.stopSpeaking());
+$("again").addEventListener("click", () => talk.sayAgain());
+$("stop").addEventListener("click", () => talk.stopAgents());
+$("agent").addEventListener("change", draw);
 $("compose").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("text").value.trim();
   if (!text || $("send").disabled) return;
   $("text").value = "";
-  takeTurn(async () => text);
+  request(text);
+});
+$("progress").checked = localStorage.getItem("progress") !== "off";
+talk.options.progress = $("progress").checked;
+$("progress").addEventListener("change", (event) => {
+  talk.options.progress = event.target.checked;
+  localStorage.setItem("progress", event.target.checked ? "on" : "off");
 });
 
-Events.On("step", ({data}) => { if (data.id === request) show(data.text); });
+Events.On("step", ({data}) => talk.step(data.id, data.text));
 Events.On("agents", showAgents);
-$("agent").addEventListener("change", update);
 
 function addResult({name, ok, detail}) {
   const item = document.createElement("li");
@@ -189,19 +199,17 @@ function addResult({name, ok, detail}) {
 
 async function runCheck(onResult = addResult) {
   if (microphone) await toggleListening();
-  busy = true;
-  update();
-  $("listen").disabled = $("stop").disabled = true;
+  checking = true;
   $("results").replaceChildren();
-  show("Checking. You will hear two short sets of tones.");
+  draw();
+  $("checking").textContent = "Checking. You will hear two short sets of tones.";
   const results = await checkComputer({
     checkEarshot: () => call("CheckEarshot"),
     checkMouthpiece: () => call("CheckMouthpiece"),
   }, onResult);
-  show("Check finished.");
-  busy = false;
-  $("listen").disabled = false;
-  update();
+  $("checking").textContent = "Check finished.";
+  checking = false;
+  draw();
   return results;
 }
 $("check").addEventListener("click", () => runCheck());
@@ -219,6 +227,6 @@ if (startup.autoCheck) {
   });
   await save(true);
 } else {
-  if (startup.problem) show(`Something needs fixing: ${startup.problem}`, true);
+  if (startup.problem) fail(`Something needs fixing: ${startup.problem}`);
   await showAgents();
 }

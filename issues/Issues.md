@@ -236,6 +236,7 @@ Status flow: `open` → `in-progress` → `resolved`. **Never set `closed`** —
 
 - `go vet ./...` and `go test ./...`
 - `node --test frontend/*.test.mjs`
+- `scripts/test-ui.sh` when the page changes: a scripted user in the real web view
 - `scripts/build-mac.sh` when the app, frontend or build changes. macOS only allows the microphone for an app bundle.
 - Tests must not need real speech servers, agent CLIs or a microphone, and must not cost tokens. Keep live tests opt-in.
 - Anything that needs a person speaking, or another operating system, is not verified until it has been done there. Say so in `## Notes` and leave the issue open.
