@@ -8,8 +8,12 @@
 # SIGN_IDENTITY   certificate to sign with. The app alone is signed ad hoc (-)
 #                 by default, so macOS may ask for the microphone again after a
 #                 rebuild. A disk image uses "Developer ID Application".
-# NOTARY_PROFILE  notarytool keychain profile. Only when it is set does the
-#                 script send the disk image to Apple and staple the tickets.
+# NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER
+#                 an App Store Connect key file and its two IDs. Only with
+#                 these, or a profile, does the script send the disk image to
+#                 Apple and staple the tickets.
+# NOTARY_PROFILE  a notarytool keychain profile instead. It can't be read while
+#                 the screen is locked.
 #
 # EARSHOT_PROGRAM and MOUTHPIECE_PROGRAM
 #                 the servers' own programs for Apple Silicon, with which the app
@@ -19,7 +23,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 target=${1:-app}
-notary=${NOTARY_PROFILE:-}
+# notarytool <command> <arguments>, with the login
+notarytool() {
+  if [ -n "${NOTARY_PROFILE:-}" ]; then
+    xcrun notarytool "$@" --keychain-profile "$NOTARY_PROFILE"
+  else
+    xcrun notarytool "$@" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+  fi
+}
+notary=${NOTARY_PROFILE:-}${NOTARY_KEY:-}
 case $target in
   app) identity=${SIGN_IDENTITY:--} ;;
   dmg) identity=${SIGN_IDENTITY:-Developer ID Application} ;;
@@ -27,10 +39,14 @@ case $target in
 esac
 if [ -n "$notary" ]; then
   if [ "$target" != dmg ] || [ "$identity" = - ]; then
-    echo "NOTARY_PROFILE needs \"dmg\" and a Developer ID certificate" >&2
+    echo "notarizing needs \"dmg\" and a Developer ID certificate" >&2
     exit 2
   fi
-  xcrun notarytool history --keychain-profile "$notary" >/dev/null # fail before the build
+  if [ -z "${NOTARY_PROFILE:-}" ] && { [ ! -r "$NOTARY_KEY" ] || [ -z "${NOTARY_KEY_ID:-}" ] || [ -z "${NOTARY_ISSUER:-}" ]; }; then
+    echo "NOTARY_KEY must be a file that can be read, with NOTARY_KEY_ID and NOTARY_ISSUER" >&2
+    exit 2
+  fi
+  notarytool history >/dev/null # fail before the build
 fi
 
 if [ "$target" = dmg ] && [ -z "${EARSHOT_PROGRAM:-}${MOUTHPIECE_PROGRAM:-}" ]; then
@@ -85,11 +101,11 @@ echo "$app"
 # notarize <file to send> <what gets the ticket>
 notarize() {
   result=$(mktemp)
-  xcrun notarytool submit "$1" --keychain-profile "$notary" --wait --output-format json > "$result" ||
+  notarytool submit "$1" --wait --timeout 30m --output-format json > "$result" ||
     { cat "$result" >&2; exit 1; }
   if [ "$(plutil -extract status raw "$result")" != Accepted ]; then
     cat "$result" >&2
-    xcrun notarytool log "$(plutil -extract id raw "$result")" --keychain-profile "$notary" >&2
+    notarytool log "$(plutil -extract id raw "$result")" >&2
     exit 1
   fi
   rm "$result"

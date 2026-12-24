@@ -51,9 +51,10 @@ The version is in `internal/version/VERSION`. The app, the runner (`shotcaller-r
 **macOS** (Apple Silicon, macOS 13 or later). `scripts/build-mac.sh dmg` signs with the Developer ID certificate in your keychain and makes a disk image. Other Macs open it only if Apple has notarized it:
 
 ```sh
-xcrun notarytool store-credentials shotcaller-notary   # once; asks for your key
-NOTARY_PROFILE=shotcaller-notary scripts/build-mac.sh dmg
+NOTARY_KEY=/path/to/AuthKey.p8 NOTARY_KEY_ID=… NOTARY_ISSUER=… scripts/build-mac.sh dmg
 ```
+
+The key is an App Store Connect API key. `NOTARY_PROFILE` names a keychain profile instead.
 
 The app can install the speech servers only if it carries their programs. A disk image gets the releases that `build/darwin/servers.txt` pins. To try others, make them in clean copies of Earshot and Mouthpiece with `scripts/build-release.sh <folder>`, and give both paths in `EARSHOT_PROGRAM` and `MOUTHPIECE_PROGRAM`. The app's signature covers them.
 
