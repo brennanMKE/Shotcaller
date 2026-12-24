@@ -40,8 +40,26 @@
       <h2>Talk to your agents</h2>
       <p id="guide-intro"></p>
       <ol id="steps">
+        <li id="step-servers" class="card"><span></span> <div class="todo">
+          <p class="hint">Two services write down what you say and read the answers aloud.</p>
+          <div id="install" hidden>
+            <div id="install-ready">
+              <p class="hint">They can run on this Mac, so your voice stays here. <span id="install-size"></span> macOS may tell you that they were added as background items.</p>
+              <p id="install-problem" role="status" data-error></p>
+              <button id="install-start" type="button" class="primary">Set up on this Mac</button>
+            </div>
+            <div id="install-going" hidden>
+              <progress id="install-bar" aria-label="Download"></progress>
+              <p id="install-text"></p>
+              <p class="hint">You can go on with the next step meanwhile. Keep Shotcaller open.</p>
+              <button id="install-stop" type="button" class="small">Stop</button>
+            </div>
+          </div>
+          <details id="elsewhere"><summary>Use another Mac that has them</summary>
+            <p class="hint">Earshot and Mouthpiece run there. When you look for them, your computer may ask about devices on your local network. Allow it.</p>
+            <div class="row"><button id="guide-find" type="button">Look on this network</button> <button type="button" data-open="servers">Type an address</button></div>
+          </details></div></li>
         <li id="step-agent" class="card"><span></span> <div class="todo"><p class="hint">An agent is Claude Code, Codex or OpenCode, with a name and a folder to work in.</p><button type="button" class="primary" data-open="agents-section">Add an agent</button></div></li>
-        <li id="step-servers" class="card"><span></span> <div class="todo"><p class="hint">Earshot writes down what you say, and Mouthpiece reads the answers aloud. Both run on a Mac of yours. When you look for them, your computer may ask about devices on your local network. Allow it.</p><div class="row"><button id="guide-find" type="button" class="primary">Look on this network</button> <button type="button" data-open="servers">Type an address</button></div></div></li>
         <li id="step-microphone" class="card"><span></span> <div class="todo"><p class="hint">It is on only after you select Start listening.</p><button id="allow" type="button" class="primary">Allow the microphone</button></div></li>
       </ol>
       <div class="row"><button id="hello" type="button" class="primary">Say hello to it</button> <button id="setup-done" type="button">Close this guide</button></div>

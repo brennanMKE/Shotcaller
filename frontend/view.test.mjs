@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {shown, trouble} from "./view.mjs";
+import {progressText, shown, size, trouble} from "./view.mjs";
 
 test("the dock shows the most important state", () => {
   // Each step takes away what was shown before.
@@ -47,4 +47,16 @@ test("whether the app can be used normally", () => {
   assert.equal(say([row("unreachable")], [row("unreachable")]), "Earshot and Mouthpiece are not reachable. You can type, and read the answers.");
   // One that was only found is not used.
   assert.equal(say([{saved: false, state: "found"}], [row("needs_token")]), "Earshot has no address, and Mouthpiece needs a token. You can type, and read the answers.");
+});
+
+test("sizes and times of an installation", () => {
+  assert.deepEqual([0, 162e6, 1.61e9].map(size), ["1 MB", "162 MB", "1.6 GB"]);
+  const text = (more) => progressText({done: 5e8, total: 1e9, seconds: 100, servers: [{state: "running"}], ...more});
+  assert.equal(text({}), "500 MB of 1.0 GB. Ready in about 2 minutes.");
+  assert.equal(text({seconds: 70}), "500 MB of 1.0 GB. Ready in about 1 minute.");
+  assert.equal(text({seconds: 20}), "500 MB of 1.0 GB. Ready in less than a minute.");
+  assert.equal(text({seconds: 3 * 3600}), "500 MB of 1.0 GB. Ready in about 3 hours.");
+  assert.equal(text({seconds: -1}), "500 MB of 1.0 GB. Working out how long it takes…");
+  assert.equal(text({total: 0, done: 0}), "Preparing…");
+  assert.equal(text({done: 1e9}), "Starting the speech servers…");
 });

@@ -25,7 +25,7 @@
   const clock = performance.now.bind(performance);
   performance.now = () => clock() + ahead;
   const later = () => { ahead += 1000; };
-  const visible = (id) => !$(id).hidden && $(id).getClientRects().length > 0;
+  const visible = (id) => !$(id).hidden && ($(id).checkVisibility?.() ?? $(id).getClientRects().length > 0);
   const equal = (got, want, what) => {
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   };
@@ -56,15 +56,37 @@
       equal([visible("guide"), document.querySelectorAll("#log > li").length, last("agent")], [true, 2, "Stopped."], "the last conversation");
       equal(document.querySelector("#log strong").textContent, "old", "formatted");
       const steps = () => [...document.querySelectorAll("#steps li")].map((li) => li.hasAttribute("data-done"));
-      equal([steps(), text("guide-intro")], [[true, false, false], "Say what you want, and hear the answer. Two things are missing:"], "guide");
-      equal(["guide-find", "allow", "dock", "agent", "hello"].map(visible), [true, false, false, false, false], "only what is missing");
+      equal([steps(), text("guide-intro")], [[false, true, false], "Say what you want, and hear the answer. Two things are missing:"], "guide");
+      equal(["install-start", "guide-find", "allow", "dock", "agent", "hello"].map(visible), [true, false, false, false, false, false], "only what is missing");
+      equal(text("install-size"), "Downloads 1.9 GB, once.", "the size");
+
+      const installing = (p) => { Object.assign(fakes.progress, p); installer.draw(structuredClone(fakes.progress)); return settle(); };
+      await click("install-start");
+      equal([visible("install-start"), visible("install-going"), visible("allow"), text("install-text")], [false, true, true, "Preparing…"], "installs, and the next step is open");
+      await installing({done: 4e8, total: 1.9e9, seconds: 200});
+      equal([text("install-text"), $("install-bar").value], ["400 MB of 1.9 GB. Ready in about 3 minutes.", 4e8], "how far it is");
+      await click("install-stop");
+      equal(fakes.calls.at(-1), ["StopInstall"], "stop");
+      fakes.plan = {bytes: 1.5e9};
+      await installing({state: "stopped"});
+      equal([text("install-start"), text("install-size"), visible("allow")], ["Try again", "Downloads 1.5 GB, once.", false], "stopped");
+      await click("install-start");
+      await installing({state: "failed", code: "disk_full", problem: "x"});
+      equal([text("install-problem").startsWith("There is not enough free space"), visible("install-start")], [true, true], "no space");
+      await click("install-start");
+      fakes.health = {}; fakes.settings.setup_done = false;
+      await installing({state: "done", problem: "", code: "", seconds: 0});
+      equal([steps(), visible("allow"), visible("install")], [[true, true, false], true, false], "installed");
+
+      fakes.health = {"http://127.0.0.1:2": "unreachable"}; await settings.look(); await settle();
+      document.querySelector("#elsewhere summary").click(); await settle();
       fakes.network.mouthpiece = [{name: "Studio Mac", url: "https://studio.example/m", token: false, version: "", unable: false, open: false}];
       await click("guide-find");
       equal([visible("settings"), visible("guide-back"), fakes.settings.discovery], [true, true, true], "looks on the network");
       [...document.querySelectorAll("#mouthpiece-list button")].at(-1).click(); await settle();
       equal(text("guide-back").includes("Next: Allow the microphone"), true, "the next step");
       document.querySelector("#guide-back button").click(); await settle();
-      equal([visible("talk"), steps()[1]], [true, true], "servers work");
+      equal([visible("talk"), steps()[0]], [true, true], "servers work");
       await click("allow");
       equal([steps()[2], text("listen"), fakes.onBlock], [true, "Start listening", null], "microphone allowed");
       equal(["dock", "agent", "hello"].map(visible), [true, true, true], "now everything can be used");

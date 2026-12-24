@@ -38,3 +38,24 @@ export function trouble({earshot, mouthpiece}) {
   if (speaks) return {deaf: false, text: `Mouthpiece ${speaks}, so answers are only shown.`};
   return null;
 }
+
+// Bytes as people write them.
+export function size(bytes) {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
+// How far the installation of the speech servers is, and how long it takes.
+export function progressText({done, total, seconds, servers = []}) {
+  const starts = servers.some((s) => s.state !== "done") && total > 0 && done >= total;
+  if (starts) return "Starting the speech servers…";
+  if (!total) return "Preparing…";
+  const far = `${size(done)} of ${size(total)}`;
+  if (seconds < 0) return `${far}. Working out how long it takes…`;
+  if (seconds < 60) return `${far}. Ready in less than a minute.`;
+  if (seconds < 90 * 60) {
+    const minutes = Math.round(seconds / 60);
+    return `${far}. Ready in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+  }
+  return `${far}. Ready in about ${Math.round(seconds / 3600)} hours.`;
+}

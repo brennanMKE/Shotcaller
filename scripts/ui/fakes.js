@@ -10,7 +10,7 @@ const fakes = globalThis.fakes = {
   conversations: [{id: "c1", runner: "This computer", agent: "Elliot", title: "An old question", turns: 2, started: 1, updated: 2}],
   approvals: [], waiting: [], paired: [{id: "r1", name: "Attic", computer: "attic.local", os: "linux", build: "1", online: false, problem: ""}],
   listener: {address: "", port: 47800, every: false, listening: false, problem: "", addresses: [{address: "100.64.0.5", interface: "utun", kind: "tailnet"}]},
-  state: null, calls: [], broken: {}, health: {"http://127.0.0.1:2": "unreachable"}, // the state of a server, by address
+  plan: {}, progress: {state: ""}, state: null, calls: [], broken: {}, health: {"http://127.0.0.1:2": "unreachable"}, // the state of a server, by address
   network: {earshot: [{name: "Studio Mac", url: "http://studio.local:8090", token: true, version: "1.2 (0123456789ab)", unable: false, open: true}, {name: "Attic", url: "https://attic.example.ts.net/earshot", token: false, version: "", unable: true, open: false}], mouthpiece: []},
   handlers: {
     Settings: () => structuredClone(fakes.settings),
@@ -38,6 +38,10 @@ const fakes = globalThis.fakes = {
       };
       return {earshot: list("earshot"), mouthpiece: list("mouthpiece"), problem: ""};
     },
+    InstallPlan: () => ({available: true, bytes: 1_900_000_000, problem: "", code: "", ...fakes.plan}),
+    InstallProgress: () => fakes.progress,
+    Install: () => { fakes.calls.push(["Install"]); fakes.progress = {state: "running", servers: [], done: 0, total: 0, seconds: -1, code: "", problem: ""}; },
+    StopInstall: () => { fakes.calls.push(["StopInstall"]); },
     LocalAgents: () => structuredClone(fakes.local),
     SaveAgent: (name, agent) => { fakes.local.agents = [...fakes.local.agents.filter((a) => a.name !== name), agent]; return structuredClone(fakes.local); },
     RemoveAgent: (name) => { fakes.local.agents = fakes.local.agents.filter((a) => a.name !== name); return structuredClone(fakes.local); },

@@ -15,6 +15,7 @@ import (
 	"github.com/brennanMKE/Shotcaller/internal/hub"
 	"github.com/brennanMKE/Shotcaller/internal/keychain"
 	"github.com/brennanMKE/Shotcaller/internal/local"
+	"github.com/brennanMKE/Shotcaller/internal/setup"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
 
@@ -84,6 +85,8 @@ func run() error {
 	service.earshot = speech.NewClient("Earshot", settings.target("earshot", now.Earshot, ""))
 	service.mouthpiece = speech.NewClient("Mouthpiece", settings.target("mouthpiece", now.Mouthpiece, now.Voice))
 	service.settings = settings
+	service.installing.programs = bundled()
+	service.installing.tell = func(p setup.Progress) { application.Get().Event.Emit("install", p) }
 	service.reportPath = *reportPath
 	if *reportPath == "" {
 		service.history.path = filepath.Join(dir, "history.db")

@@ -28,6 +28,7 @@ type Service struct {
 	reported   bool       // the complete report is written
 	problem    string     // why the settings could not be used
 	finding    finding
+	installing installing
 }
 
 // Startup tells the page where it is running, and whether to check audio and quit.
@@ -108,6 +109,7 @@ func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) er
 
 // ServiceShutdown is called by Wails when the app quits.
 func (s *Service) ServiceShutdown() error {
+	s.StopInstall()
 	if s.agents != nil {
 		s.agents.close() // first, so that an answer that has just come is stored
 	}

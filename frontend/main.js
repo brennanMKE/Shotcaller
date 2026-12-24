@@ -5,6 +5,7 @@ import {checkComputer} from "./check.js";
 import {Conversation} from "./conversation.mjs";
 import {devEvent} from "./debug.mjs";
 import {setUpHistory} from "./history.js";
+import {setUpInstaller} from "./install.js";
 import {render} from "./markdown.mjs";
 import {chime, openMicrophone, play} from "./microphone.js";
 import {setUpRunners} from "./runners.js";
@@ -330,6 +331,8 @@ async function showAgents() {
 }
 
 const works = {earshot: false, mouthpiece: false, microphone: false};
+const installer = setUpInstaller({call, onChange: drawGuide, onReady: () => settings.load().then(() => settings.look())});
+Events.On("install", (event) => installer.draw(event.data));
 
 let setup = 0; // the step of the first-run guide that comes next; 0 if none is missing
 
@@ -343,17 +346,19 @@ function drawGuide() {
   const ready = Boolean(chosen()?.online);
   if (open) {
     const steps = [
+      ["servers", works.earshot && works.mouthpiece, "It can hear and speak", installer.now.running ? "Setting up the voice" : "Set up the voice"],
       ["agent", ready, `${chosen()?.agent} is ready`, "Add an agent"],
-      ["servers", works.earshot && works.mouthpiece, "It can hear and speak", "Connect the speech servers"],
       ["microphone", works.microphone, "The microphone works", "Allow the microphone"],
     ];
-    setup = steps.findIndex(([, done]) => !done) + 1;
+    // The voice installs by itself, so the next step can be done meanwhile.
+    const going = (name) => name === "servers" && installer.now.running;
+    setup = (steps.findIndex(([name, done]) => !done && !going(name)) + 1) || (steps.findIndex(([, done]) => !done) + 1);
     for (const [i, [name, done, yes, no]] of steps.entries()) {
       const step = $(`step-${name}`);
       step.toggleAttribute("data-done", done);
       step.toggleAttribute("data-now", i + 1 === setup);
       step.querySelector("span").textContent = done ? yes : no;
-      step.querySelector(".todo").hidden = i + 1 !== setup;
+      step.querySelector(".todo").hidden = done || (i + 1 !== setup && !going(name));
     }
     const left = steps.filter(([, done]) => !done).length;
     $("guide-intro").textContent = !left ? `Everything is ready. Select Start listening and say something to ${chosen()?.agent}.` :
@@ -674,4 +679,5 @@ if (startup.autoCheck) {
     restore(last);
   }
   settings.look(settings.current.discovery, true);
+  installer.start();
 }
