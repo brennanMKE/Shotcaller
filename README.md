@@ -32,18 +32,23 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 ## What you need
 
 - A Mac with macOS 13 or later and Apple Silicon, a PC with Windows 10 or later, or Ubuntu 24.04, for the app.
-- An Apple Silicon Mac that runs [Earshot](https://github.com/brennanMKE/Earshot#run-locally) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece#run-locally). It can be the same Mac. Shotcaller 0.1.0 is made for [Earshot 0.1.0](https://github.com/brennanMKE/Earshot/releases/tag/v0.1.0) and [Mouthpiece 0.1.0](https://github.com/brennanMKE/Mouthpiece/releases/tag/v0.1.0). It reaches them only at private or Tailscale addresses.
+- For the voice, a Mac with Apple Silicon and macOS 14 or later, with 8 GB of memory or more. It can be the same Mac, and the app can install the two servers there. Shotcaller 0.1.0 is made for [Earshot 0.1.0](https://github.com/brennanMKE/Earshot/releases/tag/v0.1.0) and [Mouthpiece 0.1.0](https://github.com/brennanMKE/Mouthpiece/releases/tag/v0.1.0). It reaches them only at private or Tailscale addresses.
 - Claude Code, Codex or OpenCode 2.6 or later, signed in, on the computer where agents work. On Windows that has to be [another computer](docs/runner.md).
 
 ## Your first conversation
 
-1. Start Earshot and Mouthpiece. On the same Mac their addresses are `http://127.0.0.1:8090` and `http://127.0.0.1:8091`.
-2. Open Shotcaller. A short guide leads you through the rest.
-3. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder.
-4. **Speech servers:** select **Look on this network**, then **Use** beside one Earshot and one Mouthpiece that you know. Or type their addresses, for example over Tailscale, which this does not search. If a server needs a token, whoever runs it makes one for you. Both should say "Works".
-   Without the app, `scripts/discover.sh config.json` in a copy of this repository writes the addresses it finds to a settings file. Check them, because anyone on the network can announce a server.
-5. **Microphone:** select **Allow the microphone**, and agree when the system asks.
-6. Select **Say hello to it**, then **Start listening**, and ask something.
+1. Open Shotcaller. It shows only what is still missing.
+2. **Voice:** on a Mac with Apple Silicon and macOS 14 or later, select **Set up on this Mac**. It downloads about 1.9 GB, once, and says how long that takes. It installs [Earshot](https://github.com/brennanMKE/Earshot) and [Mouthpiece](https://github.com/brennanMKE/Mouthpiece), makes their tokens and connects them. You need no Terminal and no other tools.
+   If another Mac of yours has them already, open **Use another Mac that has them**. On Windows and Linux this is the only way. See [Servers on another Mac](#servers-on-another-mac).
+3. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder. You can do this while the voice installs.
+4. **Microphone:** select **Allow the microphone**, and agree when the system asks.
+5. Select **Say hello to it**, then **Start listening**, and ask something.
+
+### Servers on another Mac
+
+Select **Look on this network**, then **Use** beside one Earshot and one Mouthpiece that you know. Or type their addresses, for example over Tailscale, which this does not search. If a server needs a token, whoever runs it makes one for you. Both should say "Works".
+
+Without the app, `scripts/discover.sh config.json` in a copy of this repository writes the addresses it finds to a settings file. Check them, because anyone on the network can announce a server.
 
 ## Things you can say
 
