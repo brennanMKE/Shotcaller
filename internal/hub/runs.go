@@ -21,8 +21,8 @@ const forget = 30 * 24 * time.Hour
 
 // Error is an error that a program can tell apart by its code.
 type Error struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string
+	Message string
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -360,11 +360,12 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 	if r != nil && r.Runner != runner {
 		r = nil // another runner's run
 	}
-	step := ""
+	step, delivery := "", ""
 	switch m.Type {
 	case protocol.Accepted:
 		if r != nil {
 			r.accepted = true
+			delivery = m.Delivery
 		}
 	case protocol.Step:
 		if r != nil {
@@ -380,5 +381,8 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 	h.unlock()
 	if step != "" {
 		h.opt.OnStep(m.RunID, step)
+	}
+	if delivery != "" {
+		h.opt.OnAccept(m.RunID, delivery)
 	}
 }

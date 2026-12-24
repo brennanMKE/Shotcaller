@@ -31,7 +31,7 @@ func testAgents(t *testing.T, settings string) *agents {
 	if err := os.WriteFile(filepath.Join(dir, "runner.json"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := startAgents(bin, dir, nil, func() {}, func(string, string) {}, func(string, any) {})
+	a, err := startAgents(bin, dir, nil, func() {}, func(string, string) {}, func(string, string) {}, func(string, any) {})
 	if err != nil {
 		t.Fatal(err)
 	}

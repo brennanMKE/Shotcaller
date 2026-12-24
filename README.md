@@ -48,7 +48,7 @@ Needs Go, Claude Code (signed in), and Earshot and Mouthpiece servers on a priva
    }
    ```
 
-   `cli` is `claude` or `codex`. An agent can read, change and run things in its workspace, inside Karyatid's sandbox. Add `"access": "chat"` for file tools only: no shell and no web, except that Codex keeps a sandboxed shell. `effort` and `instructions` are optional. Open the app again after a change.
+   `cli` is `claude`, `codex` or `opencode` (version 2.6 or later 2.x). An agent can read, change and run things in its workspace, inside Karyatid's sandbox. Add `"access": "chat"` for file tools only: no shell and no web, except that Codex keeps a sandboxed shell. `effort` and `instructions` are optional. Open the app again after a change.
 3. Build and open the app: `scripts/build-mac.sh && open build/bin/Shotcaller.app`
 4. Select **Run check** and allow the microphone, then **Start listening**.
 

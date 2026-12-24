@@ -87,7 +87,7 @@ func TestBrokenPairingFiles(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		a, err := startAgents(bin, dir, nil, func() {}, func(string, string) {}, func(string, any) {})
+		a, err := startAgents(bin, dir, nil, func() {}, func(string, string) {}, func(string, string) {}, func(string, any) {})
 		if err != nil {
 			t.Fatal(err)
 		}

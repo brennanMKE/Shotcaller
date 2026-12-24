@@ -55,7 +55,7 @@ Each is one JSON text message with a `type`. Receivers ignore fields they don't 
 | `interrupt` | app | `run_id` | Stop this run. Runs waiting in the same conversation stop too. |
 | `ping` | both | | Every 15 seconds. After 45 seconds without a message the connection counts as lost. |
 
-A `steered` run joined the one before it. It finishes with that run's status and no answer of its own.
+A `steered` run joined the one before it. It finishes with that run's status and no answer of its own. A `queued` run waits in the runner until the one before it ends, and `interrupt` takes it back without stopping that one.
 
 ## Repeats and lost connections
 

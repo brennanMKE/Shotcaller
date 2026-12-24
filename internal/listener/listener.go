@@ -28,6 +28,16 @@ import (
 // DefaultPort is used when the settings name none.
 const DefaultPort = 47800
 
+// Errors that a person can do something about.
+var (
+	ErrPort    = errors.New("the port must be between 1 and 65535")
+	ErrAddress = errors.New("choose one of this computer's addresses")
+	ErrEvery   = errors.New("this address means every network interface: choose that explicitly")
+	ErrListen  = errors.New("can't listen there")
+	ErrOff     = errors.New("choose an address to listen on first")
+	ErrNetwork = errors.New("this computer has no network address now")
+)
+
 const retry = 5 * time.Second // while the address is missing, such as before a VPN is up
 
 // Settings say where to listen. The zero value means nowhere.
@@ -49,7 +59,7 @@ func (s *Settings) check() error {
 		s.Port = DefaultPort
 	}
 	if s.Port < 0 || s.Port > 65535 {
-		return errors.New("the port must be between 1 and 65535")
+		return ErrPort
 	}
 	if s.Every {
 		s.Address = ""
@@ -60,10 +70,10 @@ func (s *Settings) check() error {
 	}
 	a, err := netip.ParseAddr(s.Address)
 	if err != nil {
-		return errors.New("choose one of this computer's addresses")
+		return ErrAddress
 	}
 	if a = a.Unmap(); a.IsUnspecified() {
-		return errors.New("this address means every network interface: choose that explicitly")
+		return ErrEvery
 	}
 	s.Address = a.String()
 	return nil
@@ -152,7 +162,7 @@ func (l *Listener) Set(s Settings) error {
 		if old.on() {
 			l.start(nil)
 		}
-		return fmt.Errorf("can't listen there: %w", err)
+		return fmt.Errorf("%w: %w", ErrListen, err)
 	}
 	l.mu.Lock()
 	l.settings = s
@@ -252,12 +262,12 @@ func (l *Listener) Status() Status {
 func (l *Listener) Invite(code string) (pairing.Invite, error) {
 	s := l.Status()
 	if !s.Listening {
-		return pairing.Invite{}, errors.New("choose an address to listen on first")
+		return pairing.Invite{}, ErrOff
 	}
 	host := s.Address
 	if s.Every {
 		if host = best(s.Addresses); host == "" {
-			return pairing.Invite{}, errors.New("this computer has no network address now")
+			return pairing.Invite{}, ErrNetwork
 		}
 	}
 	return pairing.Invite{Address: net.JoinHostPort(host, strconv.Itoa(s.Port)), Code: code, Fingerprint: pairing.Fingerprint(l.cert)}, nil

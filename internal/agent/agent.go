@@ -46,7 +46,8 @@ type Result struct {
 	Usage  *usage.Usage
 }
 
-// Events receives what happens in a turn. The calls come from one goroutine.
+// Events receives what happens in a turn. The calls can come from several
+// goroutines at once.
 type Events struct {
 	Step func(id, text string)
 	End  func(id string, r Result) // once for every turn that Send accepted
@@ -76,6 +77,8 @@ type process struct {
 	ended   int               // turns that have ended
 	turns   []string          // sent and not ended, oldest first
 	joined  map[string]string // steered turn → the turn that has its answer
+	held    []runtime.Turn    // waiting for the running turn to end, oldest first
+	control sync.Mutex        // held to send or interrupt, so an interrupt can't hit the next turn
 	gone    chan struct{}
 }
 
@@ -84,15 +87,29 @@ func New(cfg Config, resume string, events Events, save func(string)) *Session {
 	return &Session{cfg: cfg, resume: resume, events: events, save: save}
 }
 
-// Send gives the agent one message. ctx only bounds starting the CLI.
+// Send gives the agent one message. During a turn, the message joins it if the
+// CLI can do that, and otherwise waits here, where Interrupt can take it back.
+// ctx only bounds starting the CLI.
 func (s *Session) Send(ctx context.Context, id, text string) (runtime.Delivery, error) {
 	s.sending.Lock()
 	defer s.sending.Unlock()
-	p, err := s.start(ctx)
-	if err != nil {
-		return 0, err
+	var p *process
+	for {
+		var err error
+		if p, err = s.start(ctx); err != nil {
+			return 0, err
+		}
+		s.mu.Lock()
+		if s.proc == p {
+			break
+		}
+		s.mu.Unlock() // it has just exited
 	}
-	s.mu.Lock()
+	if len(p.turns) > 0 && !p.Capabilities().Steer {
+		p.held = append(p.held, runtime.Turn{ID: id, Text: text})
+		s.mu.Unlock()
+		return runtime.Queued, nil
+	}
 	var before string
 	if len(p.turns) > 0 {
 		before = p.turns[0]
@@ -100,7 +117,9 @@ func (s *Session) Send(ctx context.Context, id, text string) (runtime.Delivery, 
 	p.turns = append(p.turns, id) // first, because it can end before Send returns
 	s.mu.Unlock()
 
+	p.control.Lock()
 	delivery, err := p.Send(ctx, runtime.Turn{ID: id, Text: text})
+	p.control.Unlock()
 	s.mu.Lock()
 	switch {
 	case err != nil:
@@ -129,17 +148,48 @@ func (p *process) remove(id string) bool {
 	return false
 }
 
-// Interrupt stops the running turn if id is one that Send accepted and has not
-// ended. Turns waiting behind it stop too.
+// next sends the oldest message that waits. The caller holds s.mu.
+func (s *Session) next(p *process) {
+	if s.stopped || s.proc != p || len(p.turns) > 0 || len(p.held) == 0 {
+		return
+	}
+	turn := p.held[0]
+	p.held = p.held[1:]
+	p.turns = append(p.turns, turn.ID)
+	go func() { // the caller may be reading the events that Send waits for
+		p.control.Lock()
+		_, err := p.Send(context.Background(), turn)
+		p.control.Unlock()
+		if err != nil {
+			s.end(p, turn.ID, Result{Status: runtime.StatusFailed, Err: clean(err.Error())})
+		}
+	}()
+}
+
+// Interrupt stops the turn id, or takes it back if it is still waiting. A
+// message that joined another turn stops that turn.
 func (s *Session) Interrupt(id string) {
 	s.mu.Lock()
 	p := s.proc
-	known := false
-	if p != nil {
-		_, known = p.joined[id]
-		for _, t := range p.turns {
-			known = known || t == id
+	if p == nil {
+		s.mu.Unlock()
+		return
+	}
+	for i, t := range p.held {
+		if t.ID == id {
+			p.held = append(p.held[:i:i], p.held[i+1:]...)
+			s.mu.Unlock()
+			s.events.End(id, Result{Status: runtime.StatusInterrupted})
+			return
 		}
+	}
+	s.mu.Unlock()
+	p.control.Lock()
+	defer p.control.Unlock()
+	s.mu.Lock()
+	_, known := p.joined[id]
+	for _, t := range p.turns {
+		known = known || t == id
 	}
 	s.mu.Unlock()
 	if known {
@@ -193,6 +243,10 @@ func (s *Session) follow(p *process) {
 	if s.proc == p {
 		s.proc = nil
 	}
+	for _, t := range p.held {
+		p.turns = append(p.turns, t.ID)
+	}
+	p.held = nil
 	left := append([]string(nil), p.turns...)
 	resume := s.resume
 	s.mu.Unlock()
@@ -216,6 +270,7 @@ func (s *Session) end(p *process, id string, r Result) {
 			delete(p.joined, j)
 		}
 	}
+	s.next(p)
 	s.mu.Unlock()
 	if known {
 		s.save(p.SessionID())

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -52,12 +53,14 @@ func noteHello(paired *pairing.Store) func(string, protocol.Message) {
 	}
 }
 
+var errNoRemote = errors.New("other computers can't be used")
+
 func (s *Service) remote() (*remote, error) {
 	switch {
 	case s.agents == nil:
-		return nil, errors.New("agents could not start")
+		return nil, errNoRemote
 	case s.agents.remote == nil:
-		return nil, s.agents.remoteErr
+		return nil, fmt.Errorf("%w: %w", errNoRemote, s.agents.remoteErr)
 	}
 	return s.agents.remote, nil
 }

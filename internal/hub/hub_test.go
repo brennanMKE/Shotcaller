@@ -120,8 +120,8 @@ func wait(t *testing.T, c chan result) result {
 }
 
 func TestRun(t *testing.T) {
-	steps := make(chan string, 1)
-	h, url := setup(t, Options{OnStep: func(id, step string) { steps <- id + " " + step }})
+	steps := make(chan string, 2)
+	h, url := setup(t, Options{OnAccept: func(id, delivery string) { steps <- id + " " + delivery }, OnStep: func(id, step string) { steps <- id + " " + step }})
 	r := connect(t, h, url)
 	got := ask(h, "1")
 	if m := r.want(protocol.Run, "1"); m.Agent != "Elliot" || m.Text != "hi" || m.Conversation != "c" {
@@ -129,6 +129,9 @@ func TestRun(t *testing.T) {
 	}
 	r.send(protocol.Message{Type: protocol.Accepted, RunID: "1", Delivery: protocol.Started})
 	r.send(protocol.Message{Type: protocol.Step, RunID: "1", Text: "Reading"})
+	if s := <-steps; s != "1 started" {
+		t.Errorf("delivery %q", s)
+	}
 	if s := <-steps; s != "1 Reading" {
 		t.Errorf("step %q", s)
 	}

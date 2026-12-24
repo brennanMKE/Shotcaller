@@ -9,7 +9,12 @@
 - **A request is never run twice.** If nobody can say whether it was done, the app says so and a person decides ([protocol](protocol.md#repeats-and-lost-connections)).
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
-- **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.
+- **One conversation model.** `frontend/conversation.mjs` holds what is going on and has no browser dependencies. Stopping the voice and stopping the agent are separate actions.
+- **Progress is spoken as a kind of work,** such as "I'm reading files", after 45 seconds and then once a minute. Steps contain paths and commands, which sound bad.
+- **The page is tested in the real web view** by a scripted user (`scripts/test-ui.sh`), because Node misses faults that only a browser has.
+- **Three ways to use the microphone.** With speakers it is ignored while the app speaks, until echo cancellation is measured (#0001). With a headset, talking stops the answer; a noise, or the app's own words, lets it go on from the sentence that was cut. Or it is open only while a button is held.
+- **The runner holds follow-ups** for CLIs that can't take one during a turn (Claude Code and OpenCode), because their own queues can't give one back. Codex adds it to the running turn.
+- **A name at the start of a request chooses the agent** for that request only. It may be misheard by a few letters, if a comma or a name ending shows that it is a name. If two agents fit, the person chooses on screen.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
 
 ## Tested on macOS 27 (M4 Pro)
@@ -23,7 +28,7 @@
 | Echo cancellation on real speakers | **Not known** |
 | Claude Code (Haiku) in the sandbox | 2.9 s for a first answer that read a file, 1.0 s for a follow-up in the same session |
 | Codex in the sandbox, through the runner | 7.8 s for a first answer that read a file, 2.3 s for a follow-up |
-| OpenCode 2.6.5 | **Does not work:** Karyatid 0.1.0 refuses its server (#0027) |
+| OpenCode 2.6.5 in the sandbox, through the runner | 43.5 s for a first answer that read a file, 1.4 s for a follow-up. Needs Karyatid newer than 0.1.0 |
 | Typed request, stop, and follow-up in the real page | Works. Playback was left out, because a locked screen suspends the page's timers and sound |
 | The loop without a microphone | Works in English and Korean, see below |
 | A complete request from a person speaking | Not tested |
