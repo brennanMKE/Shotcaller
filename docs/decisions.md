@@ -6,7 +6,7 @@
 - **Plain JavaScript, no bundler.** The frontend is embedded as it is, so building needs only Go.
 - **Agents run in a separate runner.** The app starts the bundled `shotcaller-runner` and talks to it as it will to runners on other computers ([protocol](protocol.md)). The key is new for each launch and travels over standard input, so it is in no argument list or environment. When the app goes away, so does the runner.
 - **Agents are defined only in `runner.json`.** The app sees names, CLIs and models. An `agent` in an older `config.json` is copied there once.
-- **A request is never run twice.** If the runner restarts during a request, the request fails and the person asks again.
+- **A request is never run twice.** If nobody can say whether it was done, the app says so and a person decides ([protocol](protocol.md#repeats-and-lost-connections)).
 - **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
 - **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.

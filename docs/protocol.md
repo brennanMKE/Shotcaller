@@ -50,8 +50,8 @@ Each is one JSON text message with a `type`. Receivers ignore fields they don't 
 | `run` | app | `run_id`, `agent`, `conversation`, `text` | A request. The app makes the id. |
 | `accepted` | runner | `run_id`, `delivery` | The agent has it: `started`, `queued` or `steered`. |
 | `step` | runner | `run_id`, `text` | One short line of progress. May be lost. |
-| `finish` | runner | `run_id`, `status`, `spoken`, `full`, `error`, `usage` | Once the run is `completed`, `interrupted` or `failed`. |
-| `finish_ack` | app | `run_id` | The app has the result, so the runner can forget it. |
+| `finish` | runner | `run_id`, `status`, `spoken`, `full`, `error`, `reason`, `usage` | Once the run is `completed`, `interrupted` or `failed`. `reason` is explained below. |
+| `finish_ack` | app | `run_id` | A person has the result, or does not need it, so the runner can forget it. It can come days after `finish`. |
 | `interrupt` | app | `run_id` | Stop this run. Runs waiting in the same conversation stop too. |
 | `ping` | both | | Every 15 seconds. After 45 seconds without a message the connection counts as lost. |
 
@@ -59,12 +59,31 @@ A `steered` run joined the one before it. It finishes with that run's status and
 
 ## Repeats and lost connections
 
-- A `run` with an id the runner already has does nothing, except that a finished run's `finish` is sent again.
+The runner notes every run on disk before it starts it, and keeps each result there until the app confirms it. It never writes the text of a request to disk. With this, a run never executes twice:
+
+- A `run` with an id the runner already has does nothing, except that its `accepted` or `finish` is sent again. An id that is over gets a `finish` with reason `unknown`.
+- After connecting again, the runner lists its open runs in `hello.runs` and sends every `accepted` and `finish` that was not confirmed.
 - A repeated `finish` is confirmed again and otherwise ignored.
-- After connecting again, the runner sends every `accepted` and `finish` that was not confirmed.
-- The app compares `hello.runs` with its own open runs. It sends a run again if the runner never accepted it. If the runner had accepted it but no longer has it, the runner restarted, and the app reports the run as failed rather than doing the work twice.
-- If a runner stays away for 30 seconds, its open runs fail.
+- The app sends a run again only if the runner does not list it, never accepted it, and someone is still waiting for it.
+
+`reason` says more about a `failed` run. An older app that ignores it shows an ordinary failure, so it needs no new protocol version.
+
+| `reason` | Meaning |
+|---|---|
+| `unknown` | The runner stopped or restarted during the run, or no longer has the answer. The work may be done, partly done or not begun. The app never sends it again: a person decides |
+
+The app comes to the same conclusion by itself if the runner had accepted a run and no longer lists it.
+
+**When the app is away.** A run goes on without the app. After 30 seconds without the runner, the app stops waiting and lists the request apart, with its state. It keeps a list of these requests (ids, names and times, no text) for the next launch. It confirms such an answer only when a person has seen it, so quitting before that loses nothing.
+
+**Late answers.** The app marks an answer as late if it comes more than 5 minutes after the request, by the clock on the wall. The page then shows and announces it, and does not read it aloud.
+
+**Connecting again.** The runner waits between a quarter of a second and 10 seconds, growing and varied. When it notices that its computer has slept, it replaces the connection at once.
+
+**One runner per folder.** On macOS and Linux a lock keeps a second runner from using the same key and taking the same runs.
 
 ## Limits
 
 A message has at most 1 MiB. In bytes: request 32 KiB, full answer 128 KiB, spoken summary and error 2,000, step 500, names and ids 100. Lists have at most 100 entries. Runners shorten answers that are too long.
+
+A runner keeps at most 100 open runs, and results for 7 days and up to 10 MiB together. Beyond that the oldest results go first. It remembers the ids of the last 1,000 finished runs for 30 days.

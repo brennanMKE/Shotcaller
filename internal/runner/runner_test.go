@@ -22,6 +22,10 @@ const key = "0123456789abcdef"
 
 // The fake agent CLI is this test binary.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "work" {
+		work(os.Args[2])
+		os.Exit(0)
+	}
 	if os.Getenv(runtime.FakeCLIEnv) == "1" {
 		os.Exit(runtime.FakeCLI(os.Args[1:], os.Stdin, os.Stdout))
 	}
@@ -36,6 +40,7 @@ type rig struct {
 	steps  chan string
 	config Config
 	state  string
+	runner *Runner
 }
 
 func newRig(t *testing.T, agents ...Agent) *rig {
@@ -64,6 +69,7 @@ func (g *rig) start() (stop func()) {
 	if err != nil {
 		g.t.Fatal(err)
 	}
+	g.runner = r
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); _ = r.Connect(ctx, g.app) }()

@@ -3,8 +3,11 @@ package hub
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -206,10 +209,13 @@ func TestOffline(t *testing.T) {
 	got := ask(h, "1")
 	r.want(protocol.Run, "1")
 	r.Close()
-	if g := wait(t, got); g.err == nil || !strings.Contains(g.err.Error(), "offline") {
+	if g := wait(t, got); !errors.Is(g.err, ErrAway) {
 		t.Errorf("got %+v", g)
 	}
 	online(t, h, false)
+	if w := h.Waiting(); len(w) != 1 || w[0].State != Away || w[0].Agent != "Elliot" || w[0].RunnerName != "desk" {
+		t.Errorf("got %+v", w)
+	}
 }
 
 func TestSilentRunnerIsOffline(t *testing.T) {
@@ -240,7 +246,7 @@ func TestReconnect(t *testing.T) {
 	h.Interrupt("kept")
 
 	r = connect(t, h, url, "kept")
-	if g := wait(t, lost); g.err == nil || !strings.Contains(g.err.Error(), "restarted") {
+	if g := wait(t, lost); !errors.Is(g.err, ErrUnknown) {
 		t.Errorf("lost: got %+v", g)
 	}
 	seen := map[string]bool{}
@@ -362,5 +368,93 @@ func TestPairedRunners(t *testing.T) {
 	count(2)
 	if len(h.Runners()) != 2 {
 		t.Error("the removed runner is still listed")
+	}
+}
+
+// Requests go on without Ask, through a lost connection and a new launch of the
+// app, and an answer stays with the runner until a person has seen it.
+func TestWaiting(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "requests.json")
+	news := make(chan bool, 100)
+	opt := Options{Away: 50 * time.Millisecond, File: file, OnWaiting: func() { news <- true }}
+	h, url := setup(t, opt)
+	r := connect(t, h, url)
+	asks := map[string]chan result{}
+	for _, id := range []string{"answered", "failed", "stopped", "gone"} {
+		asks[id] = ask(h, id)
+		r.want(protocol.Run, id)
+	}
+	r.Close()
+	for id, c := range asks {
+		if g := wait(t, c); !errors.Is(g.err, ErrAway) {
+			t.Errorf("%s: got %+v", id, g)
+		}
+	}
+	states := func(h *Hub) map[string]string {
+		out := map[string]string{}
+		for _, w := range h.Waiting() {
+			out[w.ID] = w.State
+		}
+		return out
+	}
+	expect := func(h *Hub, want map[string]string) {
+		t.Helper()
+		eventually(t, "states", func() bool { return maps.Equal(states(h), want) })
+	}
+	expect(h, map[string]string{"answered": Away, "failed": Away, "stopped": Away, "gone": Away})
+	if data, _ := os.ReadFile(file); strings.Contains(string(data), `"hi"`) {
+		t.Error("the file has the request")
+	}
+
+	// The app starts again.
+	h.Close()
+	h, url = setup(t, opt)
+	expect(h, map[string]string{"answered": Away, "failed": Away, "stopped": Away, "gone": Away})
+	r = connect(t, h, url, "answered", "failed", "stopped")
+	expect(h, map[string]string{"answered": Working, "failed": Working, "stopped": Working, "gone": Unknown}) // not sent again
+	finish := protocol.Message{Type: protocol.Finish, RunID: "answered", Status: protocol.Completed, Spoken: "Yes."}
+	r.send(finish)
+	r.send(protocol.Message{Type: protocol.Finish, RunID: "failed", Status: protocol.Failed, Error: "why"})
+	r.send(protocol.Message{Type: protocol.Finish, RunID: "stopped", Status: protocol.Interrupted})
+	r.want(protocol.FinishAck, "stopped") // nobody needs to see that, and the others are not confirmed
+	expect(h, map[string]string{"answered": Answered, "failed": Failed, "gone": Unknown})
+	for _, w := range h.Waiting() {
+		if w.ID == "answered" && (w.Answer.Spoken != "Yes." || !w.Answer.Late) || w.ID == "failed" && w.Error != "why" {
+			t.Errorf("got %+v", w)
+		}
+	}
+
+	// It starts again before anyone has looked. The runner still has the answer.
+	h.Close()
+	h, url = setup(t, opt)
+	expect(h, map[string]string{"answered": Away, "failed": Away, "gone": Unknown})
+	h.Dismiss("failed") // while its runner is away
+	h.Dismiss("gone")
+	r = connect(t, h, url, "answered", "failed")
+	r.send(protocol.Message{Type: protocol.Finish, RunID: "failed", Status: protocol.Failed, Error: "why"})
+	r.want(protocol.FinishAck, "failed")
+	r.send(finish)
+	expect(h, map[string]string{"answered": Answered})
+	h.Dismiss("answered")
+	r.want(protocol.FinishAck, "answered")
+	if data, _ := os.ReadFile(file); string(data) != "[]" {
+		t.Errorf("left %s", data)
+	}
+	if len(news) == 0 {
+		t.Error("no news")
+	}
+}
+
+func TestLateAnswer(t *testing.T) {
+	for _, late := range []time.Duration{time.Nanosecond, time.Hour} {
+		h, url := setup(t, Options{Late: late})
+		r := connect(t, h, url)
+		got := ask(h, "1")
+		r.want(protocol.Run, "1")
+		time.Sleep(20 * time.Millisecond)
+		r.send(protocol.Message{Type: protocol.Finish, RunID: "1", Status: protocol.Completed})
+		if g := wait(t, got); g.err != nil || g.answer.Late != (late < time.Hour) || g.answer.Asked.IsZero() {
+			t.Errorf("%v: got %+v", late, g)
+		}
 	}
 }

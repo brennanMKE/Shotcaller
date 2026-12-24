@@ -20,21 +20,25 @@ import (
 	"github.com/Kolonnade/Karyatid/runtime"
 
 	"github.com/brennanMKE/Shotcaller/internal/agent"
+	"github.com/brennanMKE/Shotcaller/internal/private"
 	"github.com/brennanMKE/Shotcaller/internal/protocol"
 	"github.com/brennanMKE/Shotcaller/internal/version"
 )
 
 const (
-	keepConfirmed = 1000 // ids of confirmed runs, so a late repeat does nothing
-	maxWaiting    = 16   // messages waiting to be sent in one conversation
+	maxWaiting = 16               // messages waiting to be sent in one conversation
+	lockWait   = 15 * time.Second // for a runner that is stopping
 )
 
-// Runner runs agents for the app. Runs go on while the connection is down.
+// Runner runs agents for the app. Runs go on while the connection is down, and
+// their results stay on disk until the app confirms them.
 type Runner struct {
 	cfg      Config
 	hide     []string
 	stateDir string
 	clis     []string
+	unlock   func()
+	working  sync.WaitGroup // one for each conversation
 
 	mu            sync.Mutex
 	closed        bool
@@ -43,7 +47,9 @@ type Runner struct {
 	saved         map[string]string // conversation → the CLI's session id
 	runs          map[string]*run
 	order         []string // of runs
-	confirmed     []string
+	journal       *journal
+	attempt       context.CancelFunc // ends the present connection
+	woke          chan struct{}
 }
 
 type conversation struct{ agent, id string }
@@ -62,6 +68,7 @@ type run struct {
 	cancel           context.CancelFunc
 	talk             *talk
 	delivery         string
+	stopped          bool // because the person asked
 	result           *protocol.Message
 }
 
@@ -75,7 +82,15 @@ func New(cfg Config, stateDir string, hide []string) (*Runner, error) {
 		return nil, err
 	}
 	r := &Runner{cfg: cfg, stateDir: stateDir, hide: append(slices.Clone(hide), stateDir),
-		conversations: map[conversation]*talk{}, saved: map[string]string{}, runs: map[string]*run{}}
+		conversations: map[conversation]*talk{}, saved: map[string]string{}, runs: map[string]*run{}, woke: make(chan struct{}, 1)}
+	var err error
+	if r.unlock, err = Lock(stateDir, lockWait); err != nil {
+		return nil, err
+	}
+	if err = r.recall(); err != nil {
+		r.unlock()
+		return nil, err
+	}
 	for _, cli := range []string{runtime.Claude, runtime.Codex, runtime.OpenCode} {
 		if (&detect.Detector{Only: []string{cli}}).Bin(cli) != "" {
 			r.clis = append(r.clis, cli)
@@ -87,6 +102,50 @@ func New(cfg Config, stateDir string, hide []string) (*Runner, error) {
 	return r, nil
 }
 
+// recall takes up the runs of the runner before this one. A run without a result
+// was cut short, and nobody can say how far it got.
+func (r *Runner) recall() error {
+	var err error
+	if r.journal, err = openJournal(filepath.Join(r.stateDir, "runs")); err != nil {
+		return err
+	}
+	for _, old := range r.journal.open() {
+		if old.Result == nil {
+			next := *old
+			next.Ended, next.Result = wallClock(), unknown(old.ID, "the runner restarted before this was done, and part of it may have been done")
+			if err := r.journal.put(next); err != nil {
+				return err
+			}
+			old = &next
+		}
+		r.runs[old.ID] = &run{Message: protocol.Message{RunID: old.ID}, cancel: func() {}, result: old.Result}
+		r.order = append(r.order, old.ID)
+	}
+	r.trim()
+	return nil
+}
+
+func unknown(id, why string) *protocol.Message {
+	return &protocol.Message{Type: protocol.Finish, RunID: id, Status: protocol.Failed, Reason: protocol.Unknown, Error: why}
+}
+
+// trim drops what is over the limits. The caller holds r.mu, or is the only
+// one with r.
+func (r *Runner) trim() {
+	for _, id := range r.journal.old(wallClock()) {
+		log.Print("dropped an answer that the app did not fetch")
+		r.forget(id)
+	}
+	r.journal.trim(wallClock())
+}
+
+// forget drops a run and keeps its id. The caller holds r.mu.
+func (r *Runner) forget(id string) {
+	delete(r.runs, id)
+	r.order = slices.DeleteFunc(r.order, func(o string) bool { return o == id })
+	r.journal.over(id)
+}
+
 func (r *Runner) sessionsFile() string { return filepath.Join(r.stateDir, "sessions.json") }
 
 // Connect keeps a connection to the app until ctx ends. It gives up only when
@@ -95,11 +154,20 @@ func (r *Runner) Connect(ctx context.Context, app App) error {
 	if err := app.check(); err != nil {
 		return err
 	}
+	watch, stop := context.WithCancel(ctx)
+	defer stop()
+	go onWake(watch, wakeCheck, wallClock, r.reconnect)
+
 	const first, longest = 250 * time.Millisecond, 10 * time.Second
 	wait := first
 	for {
 		start := time.Now()
-		err := r.connect(ctx, app)
+		attempt, cancel := context.WithCancel(ctx)
+		r.mu.Lock()
+		r.attempt = cancel
+		r.mu.Unlock()
+		err := r.connect(attempt, app)
+		cancel()
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -113,9 +181,26 @@ func (r *Runner) Connect(ctx context.Context, app App) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(wait):
+		case <-r.woke:
+			wait = first
+			continue
+		case <-time.After(vary(wait)):
 		}
 		wait = min(wait*2, longest)
+	}
+}
+
+// reconnect starts over at once. After sleep, the old connection is usually
+// dead without either side knowing.
+func (r *Runner) reconnect() {
+	select {
+	case r.woke <- struct{}{}:
+	default:
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.attempt != nil {
+		r.attempt()
 	}
 }
 
@@ -143,6 +228,7 @@ func (r *Runner) connect(ctx context.Context, app App) error {
 		hello.Agents = append(hello.Agents, protocol.Agent{Name: a.Name, CLI: a.CLI, Model: a.Model})
 	}
 	r.mu.Lock()
+	r.trim()
 	hello.Runs = slices.Clone(r.order)
 	if err := link.Send(hello); err != nil {
 		r.mu.Unlock()
@@ -195,17 +281,33 @@ func (r *Runner) take(m protocol.Message) {
 		r.report(r.link, old)
 		return
 	}
-	if r.closed || slices.Contains(r.confirmed, m.RunID) {
+	if r.closed {
+		return // the app sends it again to the next runner
+	}
+	refuse := func(result *protocol.Message) {
+		if r.link != nil {
+			_ = r.link.Send(*result)
+		}
+	}
+	if r.journal.records[m.RunID] != nil {
+		refuse(unknown(m.RunID, "this request was taken before, and its answer is no longer here"))
+		return
+	}
+	if len(r.order) >= protocol.MaxList && !r.dropOldest() {
+		refuse(&protocol.Message{Type: protocol.Finish, RunID: m.RunID, Status: protocol.Failed, Error: "this computer has too many requests"})
+		return
+	}
+	// On disk first: after a crash, a run that may have started must not start
+	// again.
+	if err := r.journal.put(record{ID: m.RunID, Taken: wallClock()}); err != nil {
+		log.Print("could not note a request: ", err)
+		refuse(&protocol.Message{Type: protocol.Finish, RunID: m.RunID, Status: protocol.Failed, Error: "the runner can't write to its folder, so it did not start"})
 		return
 	}
 	run := &run{Message: m}
 	run.ctx, run.cancel = context.WithCancel(context.Background())
 	r.runs[m.RunID] = run
 	r.order = append(r.order, m.RunID)
-	if len(r.order) > protocol.MaxList {
-		r.finish(m.RunID, failed("this computer has too many requests"))
-		return
-	}
 	talk, err := r.talk(conversation{m.Agent, m.Conversation})
 	if err != nil {
 		r.finish(m.RunID, failed(err.Error()))
@@ -217,6 +319,17 @@ func (r *Runner) take(m protocol.Message) {
 	default:
 		r.finish(m.RunID, failed("this conversation has too many requests waiting"))
 	}
+}
+
+// dropOldest makes room by dropping the oldest result.
+func (r *Runner) dropOldest() bool {
+	for _, id := range r.order {
+		if r.runs[id].result != nil {
+			r.forget(id)
+			return true
+		}
+	}
+	return false
 }
 
 func failed(why string) agent.Result {
@@ -239,11 +352,11 @@ func (r *Runner) talk(c conversation) (*talk, error) {
 		Instructions: a.Instructions, Hide: r.hide, Unsandboxed: r.cfg.AllowUnsandboxed,
 	}, r.saved[c.String()], agent.Events{Step: r.step, End: r.end}, func(id string) { r.save(c, id) })
 	r.conversations[c] = t
-	go func() {
+	r.working.Go(func() {
 		for run := range t.inbox {
 			r.start(t, run)
 		}
-	}()
+	})
 	return t, nil
 }
 
@@ -279,6 +392,7 @@ func (r *Runner) interrupt(id string) {
 		r.mu.Unlock()
 		return
 	}
+	run.stopped = true
 	run.cancel() // if it is still on its way to the agent
 	r.mu.Unlock()
 	go run.talk.session.Interrupt(id) // can take seconds
@@ -311,7 +425,18 @@ func (r *Runner) finish(id string, result agent.Result) {
 	if u := result.Usage; u != nil {
 		m.Usage = &protocol.Usage{InputTokens: u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens, OutputTokens: u.OutputTokens, CostUSD: u.CostUSD}
 	}
+	if r.closed && !run.stopped && result.Status != runtime.StatusCompleted {
+		m = *unknown(id, "the runner was stopped before this was done, and part of it may have been done")
+	}
 	run.result = &m
+	next := record{ID: id, Taken: wallClock(), Ended: wallClock(), Result: &m}
+	if old := r.journal.records[id]; old != nil {
+		next.Taken = old.Taken
+	}
+	if err := r.journal.put(next); err != nil {
+		log.Print("could not save an answer, so it is lost if the runner restarts: ", err)
+	}
+	r.trim()
 	r.report(r.link, run)
 }
 
@@ -321,12 +446,7 @@ func (r *Runner) confirm(id string) {
 	if run := r.runs[id]; run == nil || run.result == nil {
 		return
 	}
-	delete(r.runs, id)
-	r.order = slices.DeleteFunc(r.order, func(o string) bool { return o == id })
-	r.confirmed = append(r.confirmed, id)
-	if len(r.confirmed) > keepConfirmed {
-		r.confirmed = slices.Delete(r.confirmed, 0, len(r.confirmed)-keepConfirmed)
-	}
+	r.forget(id)
 }
 
 // save keeps a conversation's session id for the next start of the runner.
@@ -345,18 +465,18 @@ func (r *Runner) save(c conversation, id string) {
 	if err != nil {
 		return
 	}
-	temp := r.sessionsFile() + ".new"
-	if err = os.WriteFile(temp, data, 0o600); err == nil {
-		err = os.Rename(temp, r.sessionsFile())
-	}
-	if err != nil {
+	if err = private.WriteFile(r.sessionsFile(), data); err != nil {
 		log.Print("could not save a session id: ", err)
 	}
 }
 
-// Close stops every agent.
+// Close stops every agent and saves how each run ended.
 func (r *Runner) Close() {
 	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
 	r.closed = true
 	for _, run := range r.runs {
 		run.cancel()
@@ -372,4 +492,6 @@ func (r *Runner) Close() {
 		wg.Go(t.session.Close)
 	}
 	wg.Wait()
+	r.working.Wait()
+	r.unlock()
 }

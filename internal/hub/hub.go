@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,7 +26,10 @@ type Options struct {
 	OnStep    func(runID, step string)
 	Timing    protocol.Timing
 	HelloWait time.Duration // for a runner's first message
-	Away      time.Duration // before a lost runner's runs fail
+	Away      time.Duration // before Ask stops waiting for a lost runner
+	Late      time.Duration // after which an answer should not be spoken
+	File      string        // keeps the open requests, without their text; empty keeps none
+	OnWaiting func()        // Waiting has something new
 	MaxLinks  int           // of each kind: local and paired
 
 	// Identify finds the paired runner that has a key. Without it there are
@@ -52,21 +54,6 @@ type Runner struct {
 	Online   bool             `json:"online"`
 }
 
-// Answer is a completed run's result.
-type Answer struct {
-	Spoken string          `json:"spoken"`
-	Full   string          `json:"full"`
-	Usage  *protocol.Usage `json:"usage,omitempty"`
-}
-
-// Errors about runs.
-var (
-	ErrOffline     = errors.New("the runner is offline")
-	ErrInterrupted = errors.New("the request was stopped")
-	ErrDuplicate   = errors.New("this request was already sent")
-	ErrRemoved     = errors.New("the runner was removed")
-)
-
 // Hub follows runs. It is the http.Handler for the local runner; Paired returns
 // the one for other computers.
 type Hub struct {
@@ -81,20 +68,13 @@ type Hub struct {
 	runners  map[string]*runnerState
 	problems map[string]string // runner id → why it was turned away
 	runs     map[string]*run
+	news     bool // OnWaiting is due
 }
 
 type runnerState struct {
 	info  Runner
 	link  *protocol.Link // nil while away
-	timer *time.Timer    // fails its runs
-}
-
-type run struct {
-	runner      string
-	message     protocol.Message
-	accepted    bool
-	interrupted bool
-	done        chan protocol.Message // has room for the one result
+	timer *time.Timer    // ends the wait for it
 }
 
 // New returns a hub.
@@ -111,6 +91,12 @@ func New(opt Options) (*Hub, error) {
 	if opt.OnHello == nil {
 		opt.OnHello = func(string, protocol.Message) {}
 	}
+	if opt.OnWaiting == nil {
+		opt.OnWaiting = func() {}
+	}
+	if opt.Late == 0 {
+		opt.Late = 5 * time.Minute
+	}
 	if opt.Timing == (protocol.Timing{}) {
 		opt.Timing = protocol.DefaultTiming
 	}
@@ -123,8 +109,10 @@ func New(opt Options) (*Hub, error) {
 	if opt.MaxLinks == 0 {
 		opt.MaxLinks = 16
 	}
-	return &Hub{opt: opt, keyHash: sha256.Sum256([]byte(opt.Key)), slots: make(chan struct{}, opt.MaxLinks),
-		remote: make(chan struct{}, opt.MaxLinks), links: map[*protocol.Link]string{}, runners: map[string]*runnerState{}, problems: map[string]string{}, runs: map[string]*run{}}, nil
+	h := &Hub{opt: opt, keyHash: sha256.Sum256([]byte(opt.Key)), slots: make(chan struct{}, opt.MaxLinks),
+		remote: make(chan struct{}, opt.MaxLinks), links: map[*protocol.Link]string{}, runners: map[string]*runnerState{}, problems: map[string]string{}, runs: map[string]*run{}}
+	h.load()
+	return h, nil
 }
 
 // Runners lists the runners seen since the app started: the local one, then by
@@ -170,65 +158,6 @@ func (h *Hub) find(runner string) (string, *runnerState) {
 	return "", nil
 }
 
-// Ask sends a request to an agent and waits for the answer. The caller makes
-// the id. runner is a runner's id. When ctx ends, the run is interrupted.
-func (h *Hub) Ask(ctx context.Context, id, runner, agent, conversation, text string) (Answer, error) {
-	m := protocol.Message{Type: protocol.Run, RunID: id, Agent: agent, Conversation: conversation, Text: text}
-	if _, err := protocol.Encode(m); err != nil {
-		return Answer{}, err
-	}
-	r := &run{message: m, done: make(chan protocol.Message, 1)}
-	h.mu.Lock()
-	var to *runnerState
-	r.runner, to = h.find(runner)
-	if to == nil || to.link == nil {
-		h.mu.Unlock()
-		return Answer{}, ErrOffline
-	}
-	if h.runs[id] != nil {
-		h.mu.Unlock()
-		return Answer{}, ErrDuplicate
-	}
-	h.runs[id] = r
-	_ = to.link.Send(m)
-	h.mu.Unlock()
-
-	select {
-	case <-ctx.Done():
-		h.Interrupt(id)
-		h.mu.Lock()
-		delete(h.runs, id) // a late result is confirmed and dropped
-		h.mu.Unlock()
-		return Answer{}, ctx.Err()
-	case result := <-r.done:
-		switch result.Status {
-		case protocol.Completed:
-			return Answer{Spoken: result.Spoken, Full: result.Full, Usage: result.Usage}, nil
-		case protocol.Interrupted:
-			return Answer{}, ErrInterrupted
-		case removed:
-			return Answer{}, ErrRemoved
-		}
-		return Answer{}, fmt.Errorf("the agent could not finish: %s", result.Error)
-	}
-}
-
-// Interrupt asks the runner to stop a run. Ask returns once it has.
-func (h *Hub) Interrupt(id string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	r := h.runs[id]
-	if r == nil {
-		return
-	}
-	r.interrupted = true // sent again if the runner is away now
-	if to := h.runners[r.runner]; to != nil && to.link != nil {
-		_ = to.link.Send(protocol.Message{Type: protocol.Interrupt, RunID: id})
-	}
-}
-
-const removed = "removed" // a run's status when its runner is
-
 // Remove disconnects a paired runner, fails its runs and forgets it. Its key
 // must already have stopped working.
 func (h *Hub) Remove(id string) {
@@ -244,16 +173,13 @@ func (h *Hub) Remove(id string) {
 	}
 	delete(h.runners, id)
 	delete(h.problems, id)
-	for run, r := range h.runs {
-		if r.runner == id {
-			h.finish(run, protocol.Message{Status: removed})
-		}
-	}
-	h.mu.Unlock()
+	h.abandon(id)
+	h.unlock()
 	h.opt.OnChange()
 }
 
-// Close disconnects every runner and fails their runs.
+// Close disconnects every runner. Their runs go on, and the next launch asks
+// for the answers.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -261,16 +187,18 @@ func (h *Hub) Close() {
 	for link := range h.links {
 		link.Close()
 	}
-	for id := range h.runs {
-		h.finish(id, protocol.Message{Status: protocol.Failed, Error: "the app is closing"})
+	for _, r := range h.runs {
+		r.leave(ErrClosing)
 	}
 }
 
-// finish gives a run its result. The caller holds h.mu.
-func (h *Hub) finish(id string, result protocol.Message) {
-	if r := h.runs[id]; r != nil {
-		delete(h.runs, id)
-		r.done <- result
+// unlock also reports what has changed for Waiting.
+func (h *Hub) unlock() {
+	news := h.news && !h.closed
+	h.news = false
+	h.mu.Unlock()
+	if news {
+		h.opt.OnWaiting()
 	}
 }
 
@@ -377,11 +305,10 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, slots chan struct{},
 	}
 }
 
-// arrive makes a link its runner's only one, and settles what became of its
-// runs. It returns false if the runner has just been removed.
+// arrive makes a link its runner's only one. It returns false if the runner has just been removed.
 func (h *Hub) arrive(link *protocol.Link, id, name string, hello protocol.Message) bool {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	defer h.unlock()
 	if _, ok := h.links[link]; !ok {
 		return false
 	}
@@ -400,28 +327,14 @@ func (h *Hub) arrive(link *protocol.Link, id, name string, hello protocol.Messag
 	}
 	r.link = link
 	r.info = Runner{ID: id, Name: name, Computer: hello.Computer, Build: hello.Build, OS: hello.OS, CLIs: hello.CLIs, Agents: hello.Agents}
-	for runID, run := range h.runs {
-		if run.runner != id {
-			continue
-		}
-		if !slices.Contains(hello.Runs, runID) {
-			if run.accepted {
-				h.finish(runID, protocol.Message{Status: protocol.Failed, Error: "the runner restarted before it was done"})
-				continue
-			}
-			_ = link.Send(run.message)
-		}
-		if run.interrupted {
-			_ = link.Send(protocol.Message{Type: protocol.Interrupt, RunID: runID})
-		}
-	}
+	h.reconcile(link, id, hello.Runs)
 	return true
 }
 
 // leave marks a runner offline, unless another connection has replaced this one.
 func (h *Hub) leave(link *protocol.Link, id string) bool {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	defer h.unlock()
 	r := h.runners[id]
 	if r == nil || r.link != link {
 		return false
@@ -430,48 +343,21 @@ func (h *Hub) leave(link *protocol.Link, id string) bool {
 	if h.closed {
 		return false
 	}
+	h.news = true
 	var timer *time.Timer
 	timer = time.AfterFunc(h.opt.Away, func() {
 		h.mu.Lock()
-		defer h.mu.Unlock()
-		if r.timer != timer { // it came back
+		defer h.unlock()
+		if r.timer != timer || h.closed { // it came back
 			return
 		}
-		for runID, run := range h.runs {
-			if run.runner == id {
-				h.finish(runID, protocol.Message{Status: protocol.Failed, Error: "the runner went offline"})
+		for _, run := range h.runs {
+			if run.Runner == id {
+				run.leave(ErrAway)
+				h.news = true
 			}
 		}
 	})
 	r.timer = timer
 	return true
-}
-
-func (h *Hub) handle(link *protocol.Link, id string, m protocol.Message) {
-	h.mu.Lock()
-	r := h.runs[m.RunID]
-	if r != nil && r.runner != id {
-		r = nil // another runner's run
-	}
-	step := ""
-	switch m.Type {
-	case protocol.Accepted:
-		if r != nil {
-			r.accepted = true
-		}
-	case protocol.Step:
-		if r != nil {
-			r.accepted = true
-			step = m.Text
-		}
-	case protocol.Finish:
-		if r != nil {
-			h.finish(m.RunID, m)
-		}
-		_ = link.Send(protocol.Message{Type: protocol.FinishAck, RunID: m.RunID})
-	}
-	h.mu.Unlock()
-	if step != "" {
-		h.opt.OnStep(m.RunID, step)
-	}
 }

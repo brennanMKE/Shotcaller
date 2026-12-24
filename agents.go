@@ -44,7 +44,8 @@ func startAgents(bin, dir string, hide []string, onChange func(), onStep func(id
 		}
 		onChange()
 	}
-	options := hub.Options{Key: key, OnChange: changed, OnStep: onStep}
+	options := hub.Options{Key: key, OnChange: changed, OnStep: onStep,
+		File: filepath.Join(dir, "requests.json"), OnWaiting: func() { emit("waiting", nil) }}
 	paired, err := pairing.Open(filepath.Join(dir, "runners.json"))
 	if err == nil {
 		options.Identify, options.OnHello = paired.Identify, noteHello(paired)
@@ -107,12 +108,14 @@ func (a *agents) status() Status {
 	return Status{Runners: a.hub.Runners(), Problem: a.problem, Settings: a.settings}
 }
 
+// close first disconnects, so that what a runner says while it stops is kept for
+// the next launch.
 func (a *agents) close() {
+	a.hub.Close()
 	if a.remote != nil {
 		a.remote.listener.Close()
 	}
 	a.stop()
 	<-a.stopped
-	a.hub.Close()
 	_ = a.server.Close()
 }

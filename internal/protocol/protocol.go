@@ -56,6 +56,10 @@ const (
 	Failed      = "failed"
 )
 
+// Unknown is the reason of a failed run that may have done part of its work, or
+// all of it. An older app shows it as any other failure.
+const Unknown = "unknown"
+
 // Agent is what a runner tells the app about one of its agents.
 type Agent struct {
 	Name  string `json:"name"`
@@ -102,6 +106,7 @@ type Message struct {
 	Spoken string `json:"spoken,omitempty"`
 	Full   string `json:"full,omitempty"`
 	Error  string `json:"error,omitempty"`
+	Reason string `json:"reason,omitempty"` // Unknown, or empty
 	Usage  *Usage `json:"usage,omitempty"`
 }
 
@@ -145,7 +150,7 @@ func (m Message) check() error {
 		{"runner", m.Runner, MaxName}, {"computer", m.Computer, MaxName},
 		{"build", m.Build, MaxName}, {"os", m.OS, MaxName}, {"run_id", m.RunID, MaxName},
 		{"agent", m.Agent, MaxName}, {"conversation", m.Conversation, MaxName},
-		{"delivery", m.Delivery, MaxName}, {"status", m.Status, MaxName},
+		{"delivery", m.Delivery, MaxName}, {"status", m.Status, MaxName}, {"reason", m.Reason, MaxName},
 		{"text", m.Text, MaxText}, {"spoken", m.Spoken, MaxSpoken}, {"full", m.Full, MaxFull}, {"error", m.Error, MaxError},
 	} {
 		if len(f.value) > f.max {
