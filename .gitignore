@@ -1,0 +1,35 @@
+# Go
+*.test
+*.out
+*.prof
+go.work
+go.work.sum
+
+# Wails and frontend builds
+/build/bin/
+/frontend/dist/
+/frontend/package.json.md5
+node_modules/
+
+# Runner binary built at the root
+/shotcaller-runner
+/shotcaller-runner.exe
+
+# Local data and secrets
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Editors, agents and OS
+.idea/
+.vscode/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
