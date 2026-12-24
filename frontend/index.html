@@ -13,6 +13,7 @@
   <div class="row">
     <button id="listen" type="button" aria-pressed="false">Start listening</button>
     <button id="stop" type="button" disabled>Stop answer</button>
+    <label>Agent <select id="agent" disabled></select></label>
     <label>I speak
       <select id="language">
         <option value="">Any language</option>
@@ -21,6 +22,7 @@
       </select>
     </label>
   </div>
+  <p id="agents" role="status"></p>
   <p id="status" role="status"></p>
   <ul id="log" aria-label="Conversation"></ul>
   <form id="compose" class="row">

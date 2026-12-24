@@ -150,9 +150,11 @@ frontend/             web UI; Earshot's listening modules, copied at a pinned ve
 cmd/shotcaller-runner/  the runner
 internal/speech/      Earshot and Mouthpiece clients, with failover between servers
 internal/config/      settings file
+internal/local/       starts the runner that comes with the app
 internal/hub/         runner connections, pairing, runs
 internal/protocol/    messages shared by the app and the runner
-internal/runner/      agents and sessions, on Karyatid
+internal/runner/      the runner: settings, connection, runs
+internal/agent/       one conversation with an agent CLI, on Karyatid
 internal/store/       conversations and settings (SQLite)
 ```
 

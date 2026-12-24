@@ -1,5 +1,5 @@
-// Package agent keeps one Claude Code session running on this computer, in
-// Karyatid's sandbox, and asks it one thing at a time.
+// Package agent runs one conversation with one agent CLI through Karyatid,
+// inside its sandbox. Only the runner uses it.
 package agent
 
 import (
@@ -9,194 +9,328 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Kolonnade/Karyatid/codexhome"
 	"github.com/Kolonnade/Karyatid/confine"
 	"github.com/Kolonnade/Karyatid/detect"
+	"github.com/Kolonnade/Karyatid/redact"
 	"github.com/Kolonnade/Karyatid/runtime"
+	"github.com/Kolonnade/Karyatid/usage"
 )
 
 const system = `Your user is talking to you by voice, through an app called Shotcaller. Their words come from speech recognition, so expect misheard words, and ask when a mistake would matter.
 Start every final reply with a spoken summary in <spoken> tags: one to three short plain sentences in the user's language, with no Markdown, code, paths or links. After the closing tag, write the full answer for the screen, or nothing if the summary says it all.`
 
-// Answer is a reply, split into what to say and what to show.
-type Answer struct {
-	Spoken string `json:"spoken"`
-	Full   string `json:"full"`
+// Config is what is fixed for an agent.
+type Config struct {
+	CLI, Bin     string
+	Model        string
+	Effort       string
+	Workspace    string
+	Access       string
+	Instructions string
+	Hide         []string // paths the agent must never read
+	Unsandboxed  bool     // run even without an operating system sandbox
+	Env          []string // added to the CLI's scrubbed environment
 }
 
-// Agent is one session. The process starts with the first question.
-type Agent struct {
-	workspace, model string
-	hide             []string
-	onStep           func(string)
+// Result is how a turn ended.
+type Result struct {
+	Status runtime.Status
+	Spoken string
+	Full   string
+	Err    string
+	Usage  *usage.Usage
+}
 
-	asking  sync.Mutex // held for a whole turn
-	mu      sync.Mutex // guards the fields below
-	process runtime.Runtime
-	session string
+// Events receives what happens in a turn. The calls come from one goroutine.
+type Events struct {
+	Step func(id, text string)
+	End  func(id string, r Result) // once for every turn that Send accepted
+}
+
+// Session is one conversation. Its process starts with the first turn, and
+// starts again after a crash with the same history.
+type Session struct {
+	cfg    Config
+	events Events
+	// save keeps the CLI's session id, so a later Session can resume it.
+	save func(sessionID string)
+
+	sending sync.Mutex // one Send at a time
+
+	mu      sync.Mutex
+	proc    *process
+	resume  string
+	stopped bool
+}
+
+// process is one life of the CLI.
+type process struct {
+	runtime.Runtime
 	state   string
-	turn    int
+	resumed bool
+	ended   int               // turns that have ended
+	turns   []string          // sent and not ended, oldest first
+	joined  map[string]string // steered turn → the turn that has its answer
+	gone    chan struct{}
 }
 
-// New returns an agent that works in the workspace folder. hide are folders it
-// must never read. onStep is called with short progress lines.
-func New(workspace, model string, hide []string, onStep func(string)) *Agent {
-	return &Agent{workspace: workspace, model: model, hide: hide, onStep: onStep}
+// New returns a session. resume is an earlier session's id, or empty.
+func New(cfg Config, resume string, events Events, save func(string)) *Session {
+	return &Session{cfg: cfg, resume: resume, events: events, save: save}
 }
 
-// ErrBusy means the agent is still answering.
-var ErrBusy = errors.New("the agent is still working on the last request")
-
-// Ask sends one request and waits for the answer.
-func (a *Agent) Ask(ctx context.Context, text string) (Answer, error) {
-	if a.workspace == "" {
-		return Answer{}, errors.New("no agent is set up: add its workspace folder to the settings file")
-	}
-	if !a.asking.TryLock() {
-		return Answer{}, ErrBusy
-	}
-	defer a.asking.Unlock()
-
-	process, err := a.start(ctx)
+// Send gives the agent one message. ctx only bounds starting the CLI.
+func (s *Session) Send(ctx context.Context, id, text string) (runtime.Delivery, error) {
+	s.sending.Lock()
+	defer s.sending.Unlock()
+	p, err := s.start(ctx)
 	if err != nil {
-		return Answer{}, err
+		return 0, err
 	}
-	a.turn++
-	id := strconv.Itoa(a.turn)
-	if _, err := process.Send(ctx, runtime.Turn{ID: id, Text: text}); err != nil {
-		a.drop(process)
-		return Answer{}, err
+	s.mu.Lock()
+	var before string
+	if len(p.turns) > 0 {
+		before = p.turns[0]
 	}
-	done := ctx.Done()
-	for {
-		select {
-		case <-done:
-			done = nil // keep reading until the turn has ended
-			go interrupt(process)
-		case e, ok := <-process.Events():
-			if !ok || e.Kind == runtime.KindExited {
-				a.drop(process)
-				return Answer{}, fmt.Errorf("the agent stopped unexpectedly: %s", e.Err)
-			}
-			if e.Kind == runtime.KindStep && e.Step.Text != "" {
-				a.onStep(e.Step.Text)
-			}
-			if e.Kind != runtime.KindTurnEnd || e.TurnID != id {
-				continue
-			}
-			switch e.Status {
-			case runtime.StatusCompleted:
-				return Split(e.Text), nil
-			case runtime.StatusInterrupted:
-				return Answer{}, context.Canceled
-			}
-			return Answer{}, fmt.Errorf("the agent could not finish: %s", e.Err)
+	p.turns = append(p.turns, id) // first, because it can end before Send returns
+	s.mu.Unlock()
+
+	delivery, err := p.Send(ctx, runtime.Turn{ID: id, Text: text})
+	s.mu.Lock()
+	switch {
+	case err != nil:
+		if !p.remove(id) { // the process died, and End has reported it
+			err = nil
+			delivery = runtime.Started
+		}
+	case delivery == runtime.Steered && p.remove(id):
+		if len(p.turns) > 0 && p.turns[0] == before {
+			p.joined[id] = before
+		} else { // the turn it joined has just ended
+			defer s.events.End(id, Result{Status: runtime.StatusCompleted})
 		}
 	}
+	s.mu.Unlock()
+	return delivery, err
 }
 
-// Interrupt stops the current request and keeps the session.
-func (a *Agent) Interrupt() {
-	a.mu.Lock()
-	process := a.process
-	a.mu.Unlock()
-	if process != nil {
-		interrupt(process)
-	}
-}
-
-// Close ends the process.
-func (a *Agent) Close() {
-	a.mu.Lock()
-	process := a.process
-	a.mu.Unlock()
-	if process == nil {
-		return
-	}
-	interrupt(process)
-	a.drop(process)
-}
-
-func interrupt(process runtime.Runtime) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = process.Interrupt(ctx)
-}
-
-// drop stops a process. The next question resumes its session in a new one.
-func (a *Agent) drop(process runtime.Runtime) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.process != process {
-		return
-	}
-	a.session = process.SessionID()
-	a.process = nil
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	go func() {
-		for range process.Events() { // Stop needs its events read
+func (p *process) remove(id string) bool {
+	for i, t := range p.turns {
+		if t == id {
+			p.turns = append(p.turns[:i:i], p.turns[i+1:]...)
+			return true
 		}
-	}()
-	_ = process.Stop(ctx)
-	os.RemoveAll(a.state)
+	}
+	return false
 }
 
-func (a *Agent) start(ctx context.Context) (runtime.Runtime, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.process != nil {
-		return a.process, nil
+// Interrupt stops the running turn if id is one that Send accepted and has not
+// ended. Turns waiting behind it stop too.
+func (s *Session) Interrupt(id string) {
+	s.mu.Lock()
+	p := s.proc
+	known := false
+	if p != nil {
+		_, known = p.joined[id]
+		for _, t := range p.turns {
+			known = known || t == id
+		}
 	}
+	s.mu.Unlock()
+	if known {
+		p.interrupt()
+	}
+}
+
+func (p *process) interrupt() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = p.Interrupt(ctx)
+}
+
+// Close interrupts the turn, ends the process and waits for it.
+func (s *Session) Close() {
+	s.mu.Lock()
+	s.stopped = true
+	p := s.proc
+	s.mu.Unlock()
+	if p == nil {
+		return
+	}
+	p.interrupt()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = p.Stop(ctx)
+	<-p.gone
+}
+
+// follow passes on a process's events until it exits.
+func (s *Session) follow(p *process) {
+	defer close(p.gone)
+	exit := ""
+	for e := range p.Events() {
+		switch e.Kind {
+		case runtime.KindStep:
+			if e.Step.Text != "" {
+				s.events.Step(e.TurnID, e.Step.Text)
+			}
+		case runtime.KindTurnEnd:
+			s.end(p, e.TurnID, result(e))
+		case runtime.KindExited:
+			exit = e.Err
+		}
+	}
+	s.mu.Lock()
+	s.resume = p.SessionID()
+	if p.resumed && p.ended == 0 {
+		s.resume = "" // the saved session may be what is wrong: start over
+	}
+	if s.proc == p {
+		s.proc = nil
+	}
+	left := append([]string(nil), p.turns...)
+	resume := s.resume
+	s.mu.Unlock()
+	s.save(resume)
+	for _, id := range left {
+		s.end(p, id, Result{Status: runtime.StatusFailed, Err: clean("the agent stopped unexpectedly: " + exit)})
+	}
+	os.RemoveAll(p.state)
+}
+
+func (s *Session) end(p *process, id string, r Result) {
+	s.mu.Lock()
+	known := p.remove(id)
+	if r.Status == runtime.StatusCompleted {
+		p.ended++
+	}
+	var joined []string
+	for j, to := range p.joined {
+		if to == id {
+			joined = append(joined, j)
+			delete(p.joined, j)
+		}
+	}
+	s.mu.Unlock()
+	if known {
+		s.save(p.SessionID())
+		s.events.End(id, r)
+	}
+	for _, j := range joined {
+		s.events.End(j, Result{Status: r.Status, Err: r.Err})
+	}
+}
+
+func result(e runtime.Event) Result {
+	r := Result{Status: e.Status, Usage: e.Usage}
+	switch e.Status {
+	case runtime.StatusCompleted:
+		r.Spoken, r.Full = Split(clean(e.Text))
+	case runtime.StatusFailed:
+		r.Err = clean(e.Err)
+	}
+	return r
+}
+
+func clean(s string) string {
+	s, _ = redact.Redact(s)
+	return s
+}
+
+// Sandbox returns the operating system's sandbox, or an error that says why
+// agents can't run here.
+func Sandbox(ctx context.Context) (string, error) {
 	mech, err := confine.OuterSandbox(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("this computer has no sandbox, so agents can't run on it: %w", err)
+		return "", fmt.Errorf("this computer has no sandbox, so agents can't run on it: %w", err)
 	}
+	return mech, nil
+}
+
+func (s *Session) start(ctx context.Context) (*process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return nil, errors.New("the runner is stopping")
+	}
+	if s.proc != nil {
+		return s.proc, nil
+	}
+	c := s.cfg
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	work, err := confine.CheckWorkspace(a.workspace, home)
+	work, err := confine.CheckWorkspace(c.Workspace, home)
 	if err != nil {
 		return nil, err
 	}
-	bin := (&detect.Detector{Only: []string{runtime.Claude}}).Bin(runtime.Claude)
-	if bin == "" {
-		return nil, errors.New("Claude Code is not installed on this computer")
+	mech, err := Sandbox(ctx)
+	if err != nil && !c.Unsandboxed {
+		return nil, err
 	}
-	newRuntime, ok := runtime.Lookup(runtime.Claude)
+	if c.Bin == "" {
+		if c.Bin = (&detect.Detector{Only: []string{c.CLI}}).Bin(c.CLI); c.Bin == "" {
+			return nil, fmt.Errorf("%s is not installed on this computer", c.CLI)
+		}
+	}
+	newRuntime, ok := runtime.Lookup(c.CLI)
 	if !ok {
-		return nil, errors.New("Karyatid has no Claude Code adapter")
+		return nil, fmt.Errorf("unknown agent CLI %q", c.CLI)
 	}
 	state, err := os.MkdirTemp("", "shotcaller-")
 	if err != nil {
 		return nil, err
 	}
+	keep := false
+	defer func() {
+		if !keep {
+			os.RemoveAll(state)
+		}
+	}()
 	if state, err = filepath.EvalSymlinks(state); err != nil { // the sandbox matches real paths
 		return nil, err
 	}
-	deny := confine.DenyPatterns(work, home, confine.DefaultWorkspaceDeny())
-	process := newRuntime()
-	err = process.Start(ctx, runtime.Spec{
-		Runtime: runtime.Claude, Bin: bin, Name: "shotcaller", Model: a.model, ResumeID: a.session,
-		Home: home, WorkDir: work, StateDir: state, Access: runtime.AccessWorkspace, System: system,
-		Deny: deny, HomeDeny: a.hide, Outer: true,
-		Env: confine.CleanEnv(os.Environ(), confine.EnvOptions{Runtime: runtime.Claude, Drop: []string{runtime.DefaultTokenEnv}}),
-		Confine: &confine.Sandbox{
-			Mech: mech, Runtime: runtime.Claude, Home: home, Work: work, Scratch: work, State: state,
-			Deny: deny, DenyHome: a.hide, Hosts: confine.ProviderHosts(runtime.Claude), Keychain: true, Environ: os.Environ(),
-		},
-	})
-	if err != nil {
-		os.RemoveAll(state)
-		return nil, err
+	env := confine.CleanEnv(os.Environ(), confine.EnvOptions{Runtime: c.CLI, Drop: []string{runtime.DefaultTokenEnv}})
+	prompt := system
+	if c.Instructions != "" {
+		prompt += "\n\n" + c.Instructions
 	}
-	a.process, a.state = process, state
-	return process, nil
+	deny := confine.DenyPatterns(work, home, confine.DefaultWorkspaceDeny())
+	spec := runtime.Spec{
+		Runtime: c.CLI, Bin: c.Bin, Name: "shotcaller", ClientName: "shotcaller", Model: c.Model, Effort: c.Effort, ResumeID: s.resume,
+		Home: home, WorkDir: work, StateDir: state, Access: c.Access, System: prompt,
+		Deny: deny, HomeDeny: c.Hide, Env: append(env, c.Env...),
+	}
+	if c.CLI == runtime.Codex {
+		mirror := codexhome.Mirror{Real: codexhome.Dir(home, os.Environ()), Dir: filepath.Join(state, "codex")}
+		if err := mirror.Link(); err != nil {
+			return nil, err
+		}
+		spec.CodexHome, spec.CodexEnvHome = mirror.Real, mirror.Dir
+	}
+	if mech != "" {
+		spec.Outer = true
+		spec.Confine = &confine.Sandbox{
+			Mech: mech, Runtime: c.CLI, Home: home, Work: work, Scratch: work, State: state,
+			CodexHome: spec.CodexHome, CodexEnvHome: spec.CodexEnvHome,
+			Deny: deny, DenyHome: c.Hide, Hosts: confine.ProviderHosts(c.CLI), Keychain: true, Environ: os.Environ(),
+		}
+	}
+	p := &process{Runtime: newRuntime(), state: state, resumed: s.resume != "", joined: map[string]string{}, gone: make(chan struct{})}
+	if err := p.Start(ctx, spec); err != nil {
+		s.resume = "" // it may be the saved session: the next message starts a new one
+		return nil, errors.New(clean(err.Error()))
+	}
+	keep = true
+	s.proc = p
+	go s.follow(p)
+	return p, nil
 }
 
 var (
@@ -208,23 +342,23 @@ var (
 
 // Split separates the spoken summary from the full answer. Without a summary,
 // it cleans up the first paragraph to speak.
-func Split(reply string) Answer {
+func Split(reply string) (spoken, full string) {
 	if m := spokenTag.FindStringSubmatch(reply); m != nil && strings.TrimSpace(m[1]) != "" {
-		spoken := strings.TrimSpace(m[1])
-		full := strings.TrimSpace(spokenTag.ReplaceAllString(reply, ""))
+		spoken = strings.TrimSpace(m[1])
+		full = strings.TrimSpace(spokenTag.ReplaceAllString(reply, ""))
 		if full == "" {
 			full = spoken
 		}
-		return Answer{Spoken: spoken, Full: full}
+		return spoken, full
 	}
-	full := strings.TrimSpace(spokenTag.ReplaceAllString(reply, ""))
+	full = strings.TrimSpace(spokenTag.ReplaceAllString(reply, ""))
 	plain := link.ReplaceAllString(codeBlock.ReplaceAllString(full, ""), "$1")
-	first, _, _ := strings.Cut(strings.TrimSpace(marks.ReplaceAllString(plain, "")), "\n\n")
-	if first == "" {
-		first = "The answer is on the screen."
+	spoken, _, _ = strings.Cut(strings.TrimSpace(marks.ReplaceAllString(plain, "")), "\n\n")
+	if spoken == "" {
+		spoken = "The answer is on the screen."
 	}
-	if r := []rune(first); len(r) > 500 {
-		first = string(r[:500])
+	if r := []rune(spoken); len(r) > 500 {
+		spoken = string(r[:500])
 	}
-	return Answer{Spoken: first, Full: full}
+	return spoken, full
 }

@@ -2,7 +2,7 @@
 
 Talk to your coding agents. Shotcaller is a desktop app that listens, works out when you have finished speaking, sends your request to an agent on one of your computers, and speaks the answer.
 
-> **Status: proof of concept.** The app has the whole loop, with one Claude Code agent on the same computer. It works with recorded speech, and has not yet been tried with a person speaking. There is no separate runner yet. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
+> **Status: prototype.** You can talk to agents on the same computer through a separate runner. Runners on other computers come later. See the [plan](docs/PLAN.md), the [decisions and test results](docs/decisions.md) and the [issues](issues/Issues.md).
 
 ## How it works
 
@@ -33,16 +33,26 @@ Needs Go, Claude Code (signed in), and Earshot and Mouthpiece servers on a priva
    ```json
    {
      "earshot": {"urls": ["http://127.0.0.1:8090"], "token_file": "/path/to/earshot.token"},
-     "mouthpiece": {"urls": ["http://127.0.0.1:8091"], "token_file": "/path/to/mouthpiece.token"},
-     "agent": {"workspace": "/path/to/a/project", "model": "haiku"}
+     "mouthpiece": {"urls": ["http://127.0.0.1:8091"], "token_file": "/path/to/mouthpiece.token"}
    }
    ```
 
-   Servers are tried in order. Leave out `token_file` for a server without authentication. The agent can read, change and run things in its workspace folder, inside Karyatid's sandbox. Without a workspace, there is no agent.
-2. Build and open the app: `scripts/build-mac.sh && open build/bin/Shotcaller.app`
-3. Select **Run check** and allow the microphone, then **Start listening**.
+   Servers are tried in order. Leave out `token_file` for a server without authentication.
+2. Create `runner.json` in the same folder, with the agents on this computer:
 
-Tests: `go test ./... && node --test frontend/*.test.mjs`. Add `SHOTCALLER_LIVE=1` to also ask the real Claude Code.
+   ```json
+   {
+     "agents": [
+       {"name": "Elliot", "cli": "claude", "model": "haiku", "workspace": "/path/to/a/project"}
+     ]
+   }
+   ```
+
+   `cli` is `claude` or `codex`. An agent can read, change and run things in its workspace, inside Karyatid's sandbox. Add `"access": "chat"` for file tools only: no shell and no web, except that Codex keeps a sandboxed shell. `effort` and `instructions` are optional. Open the app again after a change.
+3. Build and open the app: `scripts/build-mac.sh && open build/bin/Shotcaller.app`
+4. Select **Run check** and allow the microphone, then **Start listening**.
+
+Tests: `go test ./... && node --test frontend/*.test.mjs`. To also ask real agents, add `SHOTCALLER_LIVE_CLIS="claude:haiku codex"`. `SHOTCALLER_LIVE=1` runs the whole loop with real speech servers.
 
 ## Compared with Agora
 

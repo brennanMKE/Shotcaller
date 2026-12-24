@@ -19,7 +19,8 @@ type Server struct {
 	TokenFile string `json:"token_file"`
 }
 
-// Agent says where the coding agent works. Without a workspace there is none.
+// Agent is where older settings files name the one agent. It moves to the
+// runner's settings file.
 type Agent struct {
 	Workspace string `json:"workspace"`
 	Model     string `json:"model"` // empty for Claude Code's default

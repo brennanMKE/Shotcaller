@@ -4,16 +4,18 @@ import (
 	"context"
 	"os"
 	"runtime"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/brennanMKE/Shotcaller/internal/agent"
+	"github.com/brennanMKE/Shotcaller/internal/hub"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
 
 // Service is what the frontend can call. Tokens stay on this side.
 type Service struct {
-	agent      *agent.Agent
+	start      func() (*agents, error) // nil for no agents
+	agents     *agents                 // nil if they could not start; problem says why
 	earshot    *speech.Client
 	mouthpiece *speech.Client
 	reportPath string
@@ -42,18 +44,48 @@ func (s *Service) Speak(ctx context.Context, text, language string) ([]byte, err
 	return s.mouthpiece.Speak(ctx, text, language)
 }
 
-// Ask sends a request to the agent and waits for its answer. Progress arrives
-// as "step" events.
-func (s *Service) Ask(ctx context.Context, text string) (agent.Answer, error) {
-	return s.agent.Ask(ctx, text)
+// Agents says which agents there are. An "agents" event means it has changed.
+func (s *Service) Agents() Status {
+	if s.agents == nil {
+		return Status{Runners: []hub.Runner{}, Problem: s.problem}
+	}
+	return s.agents.status()
 }
 
-// StopAgent stops the current request and keeps the conversation.
-func (s *Service) StopAgent() { s.agent.Interrupt() }
+// Ask sends a request to an agent and waits for its answer. The page makes the
+// id. Progress arrives as "step" events.
+func (s *Service) Ask(ctx context.Context, id, runner, agent, text string) (hub.Answer, error) {
+	if s.agents == nil {
+		return hub.Answer{}, hub.ErrOffline
+	}
+	return s.agents.hub.Ask(ctx, id, runner, agent, s.agents.conversation, text)
+}
+
+// Interrupt stops a request and keeps the conversation.
+func (s *Service) Interrupt(id string) {
+	if s.agents != nil {
+		s.agents.hub.Interrupt(id)
+	}
+}
+
+// ServiceStartup is called by Wails once events can be sent, before the page
+// opens.
+func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) error {
+	if s.start == nil {
+		return nil
+	}
+	var err error
+	if s.agents, err = s.start(); err != nil {
+		s.problem = strings.TrimSpace(s.problem + "\n" + err.Error())
+	}
+	return nil // the page shows the problem
+}
 
 // ServiceShutdown is called by Wails when the app quits.
 func (s *Service) ServiceShutdown() error {
-	s.agent.Close()
+	if s.agents != nil {
+		s.agents.close()
+	}
 	return nil
 }
 

@@ -49,7 +49,9 @@ jobs:
       - name: Build
         if: runner.os != 'macOS'
         shell: bash
-        run: go build -tags production -o "build/bin/shotcaller$(go env GOEXE)" .
+        run: |
+          go build -tags production -o "build/bin/shotcaller$(go env GOEXE)" .
+          go build -o "build/bin/shotcaller-runner$(go env GOEXE)" ./cmd/shotcaller-runner
 
       # The audio checks use virtual devices. They show whether the web view can
       # capture and play, not how real hardware or its echo behaves.

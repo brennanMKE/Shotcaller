@@ -11,7 +11,8 @@ const describe = (error) => error?.message || String(error);
 let microphone = null; // open while listening is on
 let busy = false; // a request is being transcribed, answered or spoken
 let playing = null;
-let working = false; // the agent has the request
+let request = null; // the id of the request an agent has
+let agents = {runners: [], problem: "", settings: ""};
 let stopped = false; // the user stopped the current request
 
 function show(message, error = false) {
@@ -23,7 +24,37 @@ function update() {
   $("listen").textContent = microphone ? "Stop listening" : "Start listening";
   $("listen").setAttribute("aria-pressed", String(Boolean(microphone)));
   $("stop").disabled = !busy;
-  $("send").disabled = $("check").disabled = busy;
+  $("check").disabled = busy;
+  $("send").disabled = busy || !chosen()?.online;
+}
+
+// Runner and agent names can contain anything, so options carry them as JSON.
+const chosen = () => {
+  const [runner, agent] = JSON.parse($("agent").value || "[]");
+  const from = agents.runners.find((r) => r.name === runner);
+  return from && {runner, agent, online: from.online};
+};
+
+async function showAgents() {
+  agents = await call("Agents");
+  const before = $("agent").value;
+  const options = agents.runners.flatMap((r) => (r.agents ?? []).map((a) => {
+    const option = document.createElement("option");
+    option.value = JSON.stringify([r.name, a.name]);
+    option.textContent = `${a.name} on ${r.name}${r.online ? "" : " (offline)"}`;
+    return option;
+  }));
+  $("agent").replaceChildren(...options);
+  if (options.some((o) => o.value === before)) $("agent").value = before;
+  $("agent").disabled = !options.length;
+  const online = agents.runners.some((r) => r.online);
+  let note = "";
+  if (agents.problem) note = agents.problem;
+  else if (online && !options.length) note = `No agent is set up. Add one to ${agents.settings}, then open Shotcaller again. The README shows how.`;
+  else if (!online) note = "Starting the runner…";
+  $("agents").textContent = note;
+  $("agents").toggleAttribute("data-error", Boolean(agents.problem));
+  update();
 }
 
 const ready = () => show(microphone ? "Listening. The microphone is on." : "");
@@ -96,9 +127,11 @@ async function takeTurn(getText) {
     lap("text");
     if (text && !stopped) {
       say("you", text);
+      const to = chosen();
+      if (!to) throw new Error("There is no agent to ask.");
       show("Working…");
-      working = true;
-      const answer = await call("Ask", text).finally(() => { working = false; });
+      request = crypto.randomUUID();
+      const answer = await call("Ask", request, to.runner, to.agent, text).finally(() => { request = null; });
       lap("answer");
       say("agent", answer.full);
       if (!stopped) await speak(answer.spoken, () => lap("sound"));
@@ -130,18 +163,20 @@ $("listen").addEventListener("click", toggleListening);
 $("stop").addEventListener("click", () => {
   stopped = true;
   playing?.stop();
-  if (working) call("StopAgent");
+  if (request) call("Interrupt", request);
 });
 
 $("compose").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("text").value.trim();
-  if (!text || busy) return;
+  if (!text || $("send").disabled) return;
   $("text").value = "";
   takeTurn(async () => text);
 });
 
-Events.On("step", (event) => { if (working) show(event.data); });
+Events.On("step", ({data}) => { if (data.id === request) show(data.text); });
+Events.On("agents", showAgents);
+$("agent").addEventListener("change", update);
 
 function addResult({name, ok, detail}) {
   const item = document.createElement("li");
@@ -183,6 +218,7 @@ if (startup.autoCheck) {
     save(false);
   });
   await save(true);
-} else if (startup.problem) {
-  show(`Check the settings file: ${startup.problem}`, true);
+} else {
+  if (startup.problem) show(`Something needs fixing: ${startup.problem}`, true);
+  await showAgents();
 }

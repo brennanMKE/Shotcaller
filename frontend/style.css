@@ -13,6 +13,9 @@ button { padding: .45rem 1rem; justify-self: start; }
 #log .agent { background: light-dark(#efefef, #333); }
 #listen[aria-pressed="true"] { background: #b3261e; color: white; }
 #status { min-height: 1.5em; }
+#agents:empty { display: none; }
+#agents { overflow-wrap: anywhere; }
+#agent { max-width: 14rem; }
 #results { padding-left: 1.2rem; overflow-wrap: anywhere; }
 [data-error], [data-failed] { color: light-dark(#a3201a, #ff9c94); }
 #log .times { font-size: 0.8em; opacity: 0.7; }

@@ -4,7 +4,10 @@
 
 - **Wails v3.2.0, not v2.** v3 lets a window allow the microphone on macOS, Windows and Linux. The source of v2.16.0 has no handling for that permission. v3 also has the tray icon the plan needs later.
 - **Plain JavaScript, no bundler.** The frontend is embedded as it is, so building needs only Go.
-- **One agent inside the app, for now.** The proof of concept runs Claude Code through Karyatid in the app itself. The runner (M1) replaces this. Until then an agent works only on macOS and Linux, because Karyatid has no sandbox on Windows.
+- **Agents run in a separate runner.** The app starts the bundled `shotcaller-runner` and talks to it as it will to runners on other computers ([protocol](protocol.md)). The key is new for each launch and travels over standard input, so it is in no argument list or environment. When the app goes away, so does the runner.
+- **Agents are defined only in `runner.json`.** The app sees names, CLIs and models. An `agent` in an older `config.json` is copied there once.
+- **A request is never run twice.** If the runner restarts during a request, the request fails and the person asks again.
+- **No agents on Windows yet,** because Karyatid has no sandbox there. `"allow_unsandboxed": true` in `runner.json` overrides this, and is not recommended.
 - **Stand-in turn detector.** `frontend/turn.mjs` ends a turn after 1.2 s of quiet, judged by loudness. Earshot's modules replace it (M3).
 - **The microphone is ignored while the app works or speaks,** so it cannot answer itself. Interrupting by voice waits for the echo test.
 - **Speech servers must have private or tailnet addresses.** The client refuses others and does not follow redirects, because requests carry speech and a token. The same rule is in Family Help Desk.
@@ -19,6 +22,9 @@
 | Microphone in the app bundle | Works. Brennan spoke to the app, and the end of the turn was detected well (their impression, no measurements) |
 | Echo cancellation on real speakers | **Not known** |
 | Claude Code (Haiku) in the sandbox | 2.9 s for a first answer that read a file, 1.0 s for a follow-up in the same session |
+| Codex in the sandbox, through the runner | 7.8 s for a first answer that read a file, 2.3 s for a follow-up |
+| OpenCode 2.6.5 | **Does not work:** Karyatid 0.1.0 refuses its server (#0027) |
+| Typed request, stop, and follow-up in the real page | Works. Playback was left out, because a locked screen suspends the page's timers and sound |
 | The loop without a microphone | Works in English and Korean, see below |
 | A complete request from a person speaking | Not tested |
 

@@ -12,8 +12,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/brennanMKE/Shotcaller/internal/agent"
 	"github.com/brennanMKE/Shotcaller/internal/config"
+	"github.com/brennanMKE/Shotcaller/internal/local"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
 
@@ -44,29 +44,49 @@ func run() error {
 	settings, settingsErr := config.Load(*configPath)
 	earshotToken, earshotErr := settings.Earshot.Token()
 	mouthpieceToken, mouthpieceErr := settings.Mouthpiece.Token()
-	problem := ""
-	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr); err != nil {
-		problem = err.Error()
-	}
 	assets, err := fs.Sub(frontend, "frontend")
 	if err != nil {
 		return err
 	}
 
-	// The agent must not read the settings or the tokens.
-	hide := []string{filepath.Dir(*configPath)}
+	// Agents must not read the settings or the tokens.
+	dir, err := filepath.Abs(filepath.Dir(*configPath))
+	if err != nil {
+		return err
+	}
+	hide := []string{dir}
 	for _, file := range []string{settings.Earshot.TokenFile, settings.Mouthpiece.TokenFile} {
 		if file != "" {
 			hide = append(hide, file)
 		}
 	}
 
+	start := func() (*agents, error) {
+		bin, err := local.Find()
+		if err != nil {
+			return nil, err
+		}
+		if err := local.MoveAgent(settings.Agent, filepath.Join(dir, "runner.json")); err != nil {
+			return nil, err
+		}
+		events := application.Get().Event
+		return startAgents(bin, dir, hide,
+			func() { events.Emit("agents") },
+			func(id, step string) { events.Emit("step", map[string]string{"id": id, "text": step}) })
+	}
+	if *reportPath != "" {
+		start = nil // the audio check needs no agents
+	}
+	problem := ""
+	if err := errors.Join(settingsErr, earshotErr, mouthpieceErr); err != nil {
+		problem = err.Error()
+	}
+
 	app := application.New(application.Options{
 		Name:        "Shotcaller",
 		Description: "Talk to your coding agents",
 		Services: []application.Service{application.NewService(&Service{
-			agent: agent.New(settings.Agent.Workspace, settings.Agent.Model, hide,
-				func(step string) { application.Get().Event.Emit("step", step) }),
+			start:      start,
 			earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, earshotToken),
 			mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, mouthpieceToken),
 			reportPath: *reportPath,

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brennanMKE/Shotcaller/internal/agent"
 	"github.com/brennanMKE/Shotcaller/internal/config"
 	"github.com/brennanMKE/Shotcaller/internal/speech"
 )
@@ -49,11 +48,10 @@ func TestLiveLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Service{
-		agent:      agent.New(dir, "haiku", nil, func(string) {}),
+		agents:     testAgents(t, `{"agents":[{"name":"Elliot","model":"haiku","workspace":"`+dir+`"}]}`),
 		earshot:    speech.NewClient("Earshot", settings.Earshot.URLs, token(settings.Earshot)),
 		mouthpiece: speech.NewClient("Mouthpiece", settings.Mouthpiece.URLs, token(settings.Mouthpiece)),
 	}
-	defer s.agent.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
@@ -72,7 +70,7 @@ func TestLiveLoop(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := lap()
-		answer, err := s.Ask(ctx, heard.Text)
+		answer, err := s.Ask(ctx, c.language, "This computer", "Elliot", heard.Text)
 		if err != nil {
 			t.Fatal(err)
 		}
