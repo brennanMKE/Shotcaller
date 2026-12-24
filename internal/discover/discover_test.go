@@ -92,7 +92,7 @@ func TestFind(t *testing.T) {
 		return out
 	})
 	got, err := f.Find(t.Context(), "earshot")
-	want := []Server{{"Attic", "https://attic.example.ts.net/earshot", false}, {"Studio Mac", "http://studio.local:8090", true}}
+	want := []Server{{"Attic", "https://attic.example.ts.net/earshot", false, "1.2", false}, {"Studio Mac", "http://studio.local:8090", true, "1.2", false}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v", got, err)
 	}
@@ -188,6 +188,25 @@ func TestSameName(t *testing.T) {
 	k.add(pack(t, announced{"Mac", "mac.local.", 8090, good}.records("earshot")))
 	k.add(pack(t, announced{"Mac (2)", "mac-2.local.", 8090, good}.records("earshot")))
 	if got := k.servers(func(string) bool { return true }); len(got) != 2 || got[1].Name != "Mac (2)" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestFeatures(t *testing.T) {
+	for features, unable := range map[string]bool{"features=3": false, "features=1": false, "features=2": true, "features=0": true, "features=x": false, "other=1": false, "features=-1": false} {
+		k := newKnown("_earshot._tcp.local.")
+		k.add(pack(t, announced{"Mac", "mac.local.", 8090, with(features, "commit=0123456789ab-dirty")}.records("earshot")))
+		got := k.servers(func(string) bool { return true })
+		if len(got) != 1 || got[0].Unable != unable || got[0].Version != "1.2 (0123456789ab-dirty)" {
+			t.Errorf("%s: got %+v", features, got)
+		}
+	}
+}
+
+func TestTestMouthpiece(t *testing.T) { // without its speech engine
+	k := newKnown("_mouthpiece._tcp.local.")
+	k.add(pack(t, announced{"Mac", "mac.local.", 8091, with("features=6")}.records("mouthpiece")))
+	if got := k.servers(func(string) bool { return true }); len(got) != 1 || !got[0].Unable {
 		t.Errorf("got %+v", got)
 	}
 }

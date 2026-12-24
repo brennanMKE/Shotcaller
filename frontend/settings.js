@@ -118,14 +118,14 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     try {
       const found = await call("FindServers", name);
       $(`${name}-found`).replaceChildren(...found.map((server) => element("li", {},
-        element("div", {className: "about"}, server.name, element("small", {className: "hint", textContent: `${server.url}${server.token ? ", needs a token" : ""}`})),
+        element("div", {className: "about"}, server.name, element("small", {className: "hint", textContent: [server.url, server.version && `version ${server.version}`, server.token && "needs a token", server.unable && `can't ${name === "earshot" ? "transcribe" : "speak"} now`].filter(Boolean).join(", ")})),
         button("Use", () => {
           $(`${name}-urls`).value = [...new Set([server.url, ...typed(name).urls])].join("\n");
           $(`${name}-found`).replaceChildren();
           report(`${name}-status`, server.token && !settings[name].token_in && !$(`${name}-token`).value ? "Enter its token, then select Save." : "Select Save to use it.");
         }, `Use ${server.name}`))));
       report(`${name}-status`, found.length ? "Use only a computer that you know. It gets your token when you select Test or Save." :
-        `No ${title} was found on this network. Type its address instead, for example if you reach it over Tailscale.`);
+        `No ${title} was found on this network. If the system asked whether Shotcaller may use the local network, allow it and look again. Otherwise type the address, for example if you reach it over Tailscale.`);
     } catch (error) {
       report(`${name}-status`, describe(error), "error");
     } finally {

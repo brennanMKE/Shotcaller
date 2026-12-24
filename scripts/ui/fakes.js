@@ -24,7 +24,7 @@ const fakes = globalThis.fakes = {
       return structuredClone(fakes.settings);
     },
     TestServer: (name, c) => { if (!c.urls.length) throw new Error(`${name} has no address`); },
-    FindServers: (name) => name === "earshot" ? [{name: "Studio Mac", url: "http://studio.local:8090", token: true}, {name: "Attic", url: "http://attic.local:8090", token: false}] : [],
+    FindServers: (name) => name === "earshot" ? [{name: "Studio Mac", url: "http://studio.local:8090", token: true, version: "1.2 (0123456789ab)", unable: false}, {name: "Attic", url: "http://attic.local:8090", token: false, version: "", unable: true}] : [],
     LocalAgents: () => structuredClone(fakes.local),
     SaveAgent: (name, agent) => { fakes.local.agents = [...fakes.local.agents.filter((a) => a.name !== name), agent]; return structuredClone(fakes.local); },
     RemoveAgent: (name) => { fakes.local.agents = fakes.local.agents.filter((a) => a.name !== name); return structuredClone(fakes.local); },

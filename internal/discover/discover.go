@@ -27,7 +27,16 @@ type Server struct {
 	Name  string `json:"name"` // of its computer
 	URL   string `json:"url"`
 	Token bool   `json:"token"` // it needs one
+	// Version is for people to read, with the commit if there is one.
+	Version string `json:"version"`
+	// Unable means that it says it can't do its work now. Earshot without its
+	// speech model is one example.
+	Unable bool `json:"unable"`
 }
+
+// needed has the feature that Shotcaller can't do without, by service. The
+// numbers are in each server's CONTRACT.md.
+var needed = map[string]uint64{"_earshot._tcp.local.": 1, "_mouthpiece._tcp.local.": 1}
 
 const (
 	most    = 50 // servers, and records of a kind
@@ -270,7 +279,13 @@ func (k *known) servers(resolves func(host string) bool) []Server {
 		if !ok {
 			continue
 		}
-		s := Server{Name: label(labels(name)[0]), URL: address, Token: text["auth"] != "none"}
+		s := Server{Name: cmp.Or(label(labels(name)[0]), "A server without a name"), URL: address, Token: text["auth"] != "none", Version: label(text["version"])}
+		if commit := label(text["commit"]); commit != "" {
+			s.Version = strings.TrimSpace(s.Version + " (" + commit + ")")
+		}
+		if features, err := strconv.ParseUint(text["features"], 10, 64); err == nil { // otherwise nobody knows
+			s.Unable = features&needed[k.service] != needed[k.service]
+		}
 		if !slices.Contains(out, s) {
 			out = append(out, s)
 		}
@@ -303,7 +318,7 @@ func join(scheme, host string, port uint16, path string) (string, bool) {
 	return u.String(), true
 }
 
-// label makes an instance's name fit to show.
+// label makes a text from the network fit to show.
 func label(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
@@ -314,5 +329,5 @@ func label(name string) string {
 	if r := []rune(name); len(r) > 63 {
 		name = string(r[:63])
 	}
-	return cmp.Or(strings.TrimSpace(name), "A server without a name")
+	return strings.TrimSpace(name)
 }
