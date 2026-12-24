@@ -26,7 +26,7 @@
 | Echo cancellation on real speakers | **Not known** |
 | Claude Code (Haiku) in the sandbox | 2.9 s for a first answer that read a file, 1.0 s for a follow-up in the same session |
 | Codex in the sandbox, through the runner | 7.8 s for a first answer that read a file, 2.3 s for a follow-up |
-| OpenCode 2.6.5 | **Does not work:** Karyatid 0.1.0 refuses its server (#0027) |
+| OpenCode 2.6.5 in the sandbox, through the runner | 43.5 s for a first answer that read a file, 1.4 s for a follow-up. Needs Karyatid newer than 0.1.0 |
 | Typed request, stop, and follow-up in the real page | Works. Playback was left out, because a locked screen suspends the page's timers and sound |
 | The loop without a microphone | Works in English and Korean, see below |
 | A complete request from a person speaking | Not tested |
