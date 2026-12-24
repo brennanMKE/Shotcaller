@@ -56,6 +56,18 @@ func TestOptions(t *testing.T) {
 			t.Errorf("%s: got %+v, %v", bad, c.Options, err)
 		}
 	}
+	// Colors that this version doesn't have give the default ones, and the rest stays.
+	for _, bad := range []string{`{"theme":"neon","appearance":"dark","voice":"male"}`, `{"theme":"blue","appearance":"dim","voice":"male"}`, `{"theme":7,"voice":"male"}`} {
+		os.WriteFile(path, []byte(bad), 0o600)
+		c, err := Load(path)
+		if known := c.Theme == "blue" && c.Appearance == "system" || c.Theme == "green" && c.Appearance != "dim"; err == nil || !known || c.Voice != "male" {
+			t.Errorf("%s: got %+v, %v", bad, c.Options, err)
+		}
+	}
+	os.WriteFile(path, []byte(`{"theme":"plum","appearance":"dark"}`), 0o600)
+	if c, err := Load(path); err != nil || c.Theme != "plum" || c.Appearance != "dark" {
+		t.Errorf("chosen colors: got %+v, %v", c.Options, err)
+	}
 	os.WriteFile(path, []byte(`{"earshot":{"urls":"http://a"},"mouthpiece":{"urls":["http://m"]},"wait_ms":-5,"language":"ko","history":{"on":true,"days":30}}`), 0o600)
 	c, err = Load(path)
 	if err == nil || c.Mouthpiece.URLs[0] != "http://m" || c.Language != "ko" || c.WaitMS != 250 || c.History != (History{On: true, Days: 30}) {

@@ -50,6 +50,8 @@ type Options struct {
 	WaitMS     int     `json:"wait_ms"`    // how long a person can go on once their words are written
 	Progress   bool    `json:"progress"`   // speak about progress during long work
 	History    History `json:"history"`
+	Theme      string  `json:"theme"`      // the colors: one of Themes
+	Appearance string  `json:"appearance"` // system, light or dark
 	Shortcut   bool    `json:"shortcut"`   // a system-wide key turns the microphone on and off
 	Notify     bool    `json:"notify"`     // when long work ends
 	SetupDone  bool    `json:"setup_done"` // the first-run guide is finished
@@ -68,8 +70,13 @@ const (
 	MaxDays   = 36_500
 )
 
+// Themes are the names of the colors in frontend/style.css. The first is the
+// default.
+var Themes = []string{"green", "gray", "blue", "plum", "contrast"}
+
 func defaults() Options {
-	return Options{Voice: "female", Listening: "hands-free", Output: "speakers", Automatic: true, WaitMS: 250, Progress: true, History: History{On: true}}
+	return Options{Voice: "female", Listening: "hands-free", Output: "speakers", Automatic: true, WaitMS: 250, Progress: true, History: History{On: true},
+		Theme: Themes[0], Appearance: "system"}
 }
 
 func (o Options) check() error { return o.repair() }
@@ -89,6 +96,8 @@ func (o *Options) repair() error {
 		{"voice", &o.Voice, standard.Voice, []string{"female", "male"}},
 		{"listening", &o.Listening, standard.Listening, []string{"hands-free", "push-to-talk"}},
 		{"output", &o.Output, standard.Output, []string{"speakers", "headset"}},
+		{"theme", &o.Theme, standard.Theme, Themes},
+		{"appearance", &o.Appearance, standard.Appearance, []string{"system", "light", "dark"}},
 	} {
 		if !slices.Contains(f.allowed, *f.value) {
 			wrong = errors.Join(wrong, fmt.Errorf("%s can't be %q", f.name, *f.value))

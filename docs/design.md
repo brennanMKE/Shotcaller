@@ -1,12 +1,14 @@
 # Shotcaller: a minimal UI
 
-Built as planned, with these changes: until setup is done, the main window shows only the guide, with three steps (agent, speech servers, microphone) and without the controls that can't work yet, and the guide returns when there is no agent; the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it.
+Built as planned, with these changes: until setup is done, the main window shows only the guide, with three steps (agent, speech servers, microphone) and without the controls that can't work yet, and the guide returns when there is no agent; the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it; the colors are paler, and a person can choose among five themes, light or dark (#0040, section 2).
 
 Design plan, 2026-12-24.
 
 ![The windows in light colors](images/design-light.png)
 
 ![The windows in dark colors](images/design-dark.png)
+
+Both pictures show the colors from before #0040.
 
 ## 1. Principles
 
@@ -19,49 +21,68 @@ Design plan, 2026-12-24.
 
 ## 2. Colors
 
-From the images: dark green `#32412d`, light sage `#b4b284`, sage `#828f5b`, cream `#f9e5c8`, brass `#ac8e5d`, orange `#f99212` to `#fca42a`. The theme follows the system (`color-scheme: light dark` and `light-dark()`, as today). There is no theme setting.
+Changed by #0040. The first plan took the banner's cream as the window's color, and that made the window, its cards and its fields almost one color. Now the window is a paler paper, and cards, fields, buttons and answers are close to white on it, so each can be told from the others. What the person said is a pale green. The green of the headset is the main button and the state mark, and orange is still the arrow's orange.
+
+There are five themes. Each is one set of colors in `frontend/style.css`, with a light and a dark value (`light-dark()`). A person chooses one in Settings, under **Colors**, and whether it is light, dark or as the system has it.
+
+| Theme | Window, card (light) | Main button (light) | Window, card (dark) | Main button (dark) | What it is |
+|---|---|---|---|---|---|
+| `green` Green, the default | `#f1e8d6`, `#fffdf8` | `#3a5a33` | `#141a13`, `#252e23` | `#a8c38a` | The app's icon: green on cream |
+| `gray` Gray | `#f1f1ef`, `#ffffff` | `#2c2e32` | `#161718`, `#27282b` | `#e4e4e6` | No color but the orange |
+| `blue` Blue | `#e8eef6`, `#fbfdff` | `#1f4f8f` | `#0f1622`, `#1d2736` | `#8fbcf5` | Cool |
+| `plum` Plum | `#f6ecf0`, `#fffbfc` | `#6a2452` | `#1c1219`, `#2e202a` | `#e3a6c9` | Warm |
+| `contrast` Contrast | `#f0f0f0`, `#ffffff` | `#000000` | `#000000`, `#1b1b1b` | `#ffffff` | Black and white, black or white borders, text at 7:1 or more |
+
+The accent is orange in every theme (`#f99212` light, `#fca42a` dark; a yellower `#ffa200` and `#ffc400` in Contrast), because it has one meaning everywhere: live now, or needs the person.
+
+**How a theme is chosen.** `config.json` has `theme` (one of the names above) and `appearance` (`system`, `light` or `dark`). A file without them gets `green` and `system`; a value that this version doesn't know gets the default too, and the page says that the file has a mistake, as for every other option. Go puts both into the page before it is sent (`<html data-theme="…" data-mode="…">`, in `theme.go`), so a window never shows other colors first. In the page, `paint()` in `ui.js` sets the same two attributes when a choice is made, before it is saved; if saving fails, the saved colors come back. The main window sends the event `colors` so that the developer window follows. `[data-theme]` selects a set of colors and `[data-mode]` sets `color-scheme`. A sample in Settings is an element with its own `data-theme`, so it shows that theme's colors without any color being written twice.
+
+**In Settings.** `#themes` is a group of radio buttons (`role="radiogroup"`, named "Theme"): each has a sample of three colors (card, main button, accent on the window's color) and the theme's name in words. The chosen one has the radio button's dot, a darker border and bold text, so the choice is not shown by color alone. `#appearance` is a select: "The system's choice", "Light", "Dark".
+
+The colors of the default:
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `--bg` | `#f9e5c8` | `#1e281b` | Window |
-| `--surface` | `#fdf3e1` | `#2b3827` | Dock, cards, fields, answers |
-| `--you` | `#e4dcb0` | `#384730` | What the person said; chosen tab |
-| `--ink` | `#32412d` | `#f9e5c8` | Text |
-| `--muted` | `#566038` | `#b9b78b` | Hints, second lines |
-| `--line` | `#dcc9a3` | `#3f4e38` | Dividers. Decoration only |
-| `--edge` | `#6b7746` | `#8a9762` | Borders of buttons and fields |
+| `--bg` | `#f1e8d6` | `#141a13` | Window |
+| `--surface` | `#fffdf8` | `#252e23` | Dock, cards, fields, buttons, answers |
+| `--you` | `#d5e1be` | `#36472f` | What the person said; chosen tab |
+| `--ink` | `#222c1f` | `#f3ead8` | Text |
+| `--muted` | `#525b49` | `#b4bba4` | Hints, second lines |
+| `--line` | `#ddd1b8` | `#353f32` | Dividers. Decoration only |
+| `--edge` | `#757e6a` | `#7e8a70` | Borders of buttons and fields |
 | `--accent` | `#f99212` | `#fca42a` | Live now, or needs you |
-| `--on-accent` | `#2a3626` | `#1e281b` | Text on orange |
-| `--primary` / `--on-primary` | `#32412d` / `#f9e5c8` | `#f9e5c8` / `#1e281b` | Main button |
-| `--bad` | `#9b2d1c` | `#ffa590` | Errors |
-| `--good` | `#3a6628` | `#b7d28c` | "Works", done steps |
-| `--mark` | `#32412d` | `#384730` | The round state mark, like the app icon |
+| `--on-accent` | `#222c1f` | `#141a13` | Text on orange |
+| `--primary` / `--on-primary` | `#3a5a33` / `#fffaee` | `#a8c38a` / `#141b12` | Main button |
+| `--bad` | `#a3301d` | `#ffa590` | Errors |
+| `--good` | `#2f6b2a` | `#b0d38c` | "Works", done steps |
+| `--mark` | `#33442e` | `#36472f` | The round state mark, like the app icon |
 | mark glyphs | `#f9e5c8`, `#b4b284`, `#f99212` | same, orange `#fca42a` | Glyph in the mark |
 
-Brass `#ac8e5d` is not used: it reaches 3:1 on no background here. Light sage and sage are used only as glyph and border colors.
+The mark keeps the images' own colors: dark green `#33442e`, cream `#f9e5c8`, light sage `#b4b284`. Brass `#ac8e5d` is not used.
 
 ### Contrast (WCAG 2.1; text needs 4.5, borders and glyphs 3.0)
 
-| Pair | Light | Dark |
-|---|---|---|
-| `--ink` on `--bg` | 8.85 | 12.42 |
-| `--ink` on `--surface` | 9.89 | 10.05 |
-| `--ink` on `--you` | 7.86 | 8.08 |
-| `--muted` on `--bg` | 5.46 | 7.43 |
-| `--muted` on `--surface` | 6.11 | 6.01 |
-| `--muted` on `--you` | 4.85 | 4.83 |
-| `--on-primary` on `--primary` (main button) | 8.85 | 12.42 |
-| `--on-accent` on `--accent` (Stop, "Needs you" mark, warning chip) | 5.53 | 7.63 |
-| `--bad` on `--bg` / `--surface` | 6.13 / 6.85 | 8.03 / 6.50 |
-| `--good` on `--bg` / `--surface` | 5.49 / 6.13 | 9.17 / 7.43 |
-| `--edge` on `--bg` / `--surface` (borders) | 3.92 / 4.38 | 4.86 / 3.94 |
-| Mark glyph cream on `--mark` | 8.85 | 8.08 |
-| Mark glyph light sage on `--mark` | 5.00 | 4.57 |
-| Mark glyph orange on `--mark` | 4.74 | 4.96 |
-| Focus ring on `--bg` (ink in light, orange in dark) | 8.85 | 7.63 |
-| `--accent` on `--bg` | 1.87, too low | 7.63 |
+Of the default, and the lowest value among all five themes:
 
-Because orange on cream is only 1.87, in light mode an orange shape never stands alone: an orange button or chip has a 1 px `--ink` border and dark text, and the orange glyph sits inside the dark green mark. Disabled controls use `opacity: .5` (WCAG excludes them). `scripts/contrast.mjs` (new, in the first issue) reads the tokens from `style.css` and fails if a pair in this table is below its limit.
+| Pair | Light | Dark | Lowest of any theme |
+|---|---|---|---|
+| `--ink` on `--bg` | 11.91 | 14.80 | 11.91 |
+| `--ink` on `--surface` | 14.27 | 11.76 | 11.76 |
+| `--ink` on `--you` | 10.60 | 8.37 | 8.37 |
+| `--muted` on `--bg` | 5.85 | 8.92 | 5.85 |
+| `--muted` on `--surface` | 7.00 | 7.09 | 6.47 |
+| `--muted` on `--you` | 5.20 | 5.04 | 4.85 |
+| `--on-primary` on `--primary` (main button) | 7.49 | 9.07 | 7.49 |
+| `--on-accent` on `--accent` (Stop, "Needs you" mark, warning chip) | 6.32 | 8.83 | 6.32 |
+| `--bad` on `--bg` / `--surface` | 5.76 / 6.89 | 9.30 / 7.39 | 5.76 |
+| `--good` on `--bg` / `--surface` | 5.30 / 6.34 | 10.57 / 8.40 | 5.30 |
+| `--edge` on `--bg` / `--surface` (borders) | 3.49 / 4.17 | 4.85 / 3.85 | 3.49 |
+| `--primary` on `--bg` / `--surface` (the main button's shape) | 6.41 / 7.68 | 9.13 / 7.26 | 6.41 |
+| Mark glyphs on `--mark`: cream, light sage, orange | 8.50, 4.80, 4.56 | 8.13, 4.59, 4.99 | 4.56 |
+| `--surface` on `--bg` (a card on the window; no limit) | 1.20 | 1.26 | 1.13 |
+| `--accent` on `--bg` | 1.89, too low | 8.83 | |
+
+Because orange on the window's color is below 2 in light mode, an orange shape never stands alone there: an orange button or chip has a 1 px `--ink` border and dark text, and the orange glyph sits inside the dark mark. Disabled controls use `opacity: .5` (WCAG excludes them). `frontend/style.test.mjs` reads every theme from `style.css` and fails if a pair of this table is below its limit in light or dark; for Contrast the limits are 7 and 4.5. It also fails if a color is written outside the themes, if a theme lacks a color, or if `style.css`, `index.html` and `internal/config` don't know the same themes.
 
 ### Type and shape
 
@@ -196,8 +217,9 @@ One page that scrolls, as today, so every id stays reachable. At the top a row o
 3. **Listening and voice**: `#mode`, `#microphone`, `#language`, `#voice`, `#pause`, `#progress`, with today's labels and hint.
 4. **Shortcut and notifications**: `#shortcut` with `#shortcut-name`, `#notify`, with today's hint.
 5. **Other computers** (`#runners-section`): unchanged.
-6. **History**: unchanged.
-7. **About** (new): `#version`, and `#developer` "Open the developer window", with the hint "For checks, times and logs. It never shows what was said."
+6. **Colors** (#0040): `#themes` and `#appearance`, see section 2.
+7. **History**: unchanged.
+8. **About** (new): `#version`, and `#developer` "Open the developer window", with the hint "For checks, times and logs. It never shows what was said."
 
 "Check this computer" (`#check`, `#checking`, `#results`) leaves this page for the developer window. `#settings-status` stays at the top and is scrolled to on an error, as today.
 
@@ -264,7 +286,7 @@ Second line: the address, then what applies of "version ⟨x⟩", "in use" (the 
 
 ## 7. Developer window
 
-A second native window, made when first asked for and closed like any window. Opened by: Settings → About → `#developer`; the tray menu item "Developer window"; Command or Control with Shift and `D`. It is a new page, `frontend/developer.html` with `developer.js`, and uses the same `style.css`.
+A second native window, made when first asked for and closed like any window. Opened by: Settings → About → `#developer`; the tray menu item "Developer window"; Command or Control with Shift and `D`. It is a new page, `frontend/developer.html` with `developer.js`, and uses the same `style.css`, and the same theme.
 
 **Wails v3.2.0, checked in the module source:**
 

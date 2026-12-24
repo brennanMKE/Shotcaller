@@ -5,7 +5,7 @@ const fakes = globalThis.fakes = {
     agents: [{name: "Elliot", cli: "claude", model: "haiku"}, {name: "Mina", cli: "codex"}]}]},
   settings: {earshot: {urls: ["http://127.0.0.1:1"], token_file: "", token_in: "keychain"}, mouthpiece: {urls: ["http://127.0.0.1:2"], token_file: "", token_in: ""},
     microphone: "", language: "", voice: "female", listening: "hands-free", output: "speakers", wait_ms: 250, automatic: true, progress: true, shortcut: false, notify: false,
-    history: {on: true, days: 0}, setup_done: false, discovery: false, keychain: true, file: "config.json", problem: ""},
+    history: {on: true, days: 0}, theme: "green", appearance: "system", setup_done: false, discovery: false, keychain: true, file: "config.json", problem: ""},
   local: {runner: "This computer", agents: [{name: "Elliot", cli: "claude", workspace: "/w"}], file: "runner.json", problem: ""},
   conversations: [{id: "c1", runner: "This computer", agent: "Elliot", title: "An old question", turns: 2, started: 1, updated: 2}],
   approvals: [], waiting: [], paired: [{id: "r1", name: "Attic", computer: "attic.local", os: "linux", build: "1", online: false, problem: ""}],

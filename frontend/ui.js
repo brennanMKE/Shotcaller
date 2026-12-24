@@ -15,6 +15,12 @@ export function button(text, onClick, label) {
   return b;
 }
 
+// Gives the window the colors of a theme, light, dark or as the system has it.
+// A theme that style.css doesn't know leaves the default colors.
+export function paint({theme, appearance}) {
+  Object.assign(document.documentElement.dataset, {theme, mode: appearance});
+}
+
 // Tells whether a list has stood still for a moment. A click just after it moved
 // was meant for something else. moved() is called when the list changes; what
 // moves it otherwise is noticed while it has anything in it.

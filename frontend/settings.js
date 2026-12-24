@@ -1,6 +1,6 @@
 // The Settings view.
 import {microphones} from "./microphone.js";
-import {$, button, confirm, describe, element, report} from "./ui.js";
+import {$, button, confirm, describe, element, paint, report} from "./ui.js";
 
 const servers = {
   earshot: {title: "Earshot", example: "http://127.0.0.1:8090", unable: "Can't transcribe now"},
@@ -51,6 +51,9 @@ export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDel
   }
 
   function draw() {
+    paint(settings);
+    for (const choice of document.getElementsByName("theme")) choice.checked = choice.value === settings.theme;
+    $("appearance").value = settings.appearance;
     $("mode").value = settings.listening === "push-to-talk" ? "hold" : settings.output;
     $("language").value = settings.language;
     $("voice").value = settings.voice;
@@ -227,6 +230,16 @@ export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDel
     "history-on": () => ({history: {...settings.history, on: $("history-on").checked}}),
     "history-days": () => ({history: {...settings.history, days: Number($("history-days").value)}}),
   })) $(id).addEventListener("change", () => save(change()));
+
+  // The colors change at once. If they can't be saved, the saved ones come back.
+  $("themes").addEventListener("change", ({target}) => {
+    paint({...settings, theme: target.value});
+    save({theme: target.value});
+  });
+  $("appearance").addEventListener("change", () => {
+    paint({...settings, appearance: $("appearance").value});
+    save({appearance: $("appearance").value});
+  });
 
   // These need the system's agreement before they are saved.
   for (const [id, method] of [["notify", "SetNotifications"], ["shortcut", "SetShortcut"]]) {
