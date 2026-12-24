@@ -96,7 +96,7 @@
       const uses = () => [...document.querySelectorAll("#earshot-found button")];
       equal([uses().length, $("earshot-urls").value, $("earshot-find").disabled], [2, before, false], "nothing is used by itself");
       equal([...document.querySelectorAll("#earshot-found small")].map((e) => e.textContent),
-        ["http://studio.local:8090, version 1.2 (0123456789ab), needs a token", "http://attic.local:8090, can't transcribe now"], "details");
+        ["http://studio.local:8090, version 1.2 (0123456789ab), needs a token, not encrypted", "http://attic.example.ts.net/earshot, can't transcribe now"], "details");
       uses()[0].click(); await settle();
       equal([$("earshot-urls").value, uses().length, calls("SaveSettings").length], [`http://studio.local:8090\n${before}`, 0, saved], "chosen, and not saved yet");
       $("earshot-urls").value = before;

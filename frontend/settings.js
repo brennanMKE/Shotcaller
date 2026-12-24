@@ -7,6 +7,9 @@ const servers = {
   mouthpiece: {title: "Mouthpiece", about: "reads answers aloud", example: "http://127.0.0.1:8091"},
 };
 
+// Whether others on the network could listen. Tailscale encrypts by itself.
+const open = (url) => /^http:/.test(url) && !/^http:\/\/[^/:]+\.ts\.net([:/]|$)/.test(url);
+
 // onChange(settings) follows every change. busy(runner) says whether requests
 // are running there. onTest(name, ok) follows each test of a server.
 export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDeleted, busy}) {
@@ -118,7 +121,7 @@ export function setUpSettings({call, onTest, onChange, onAgents, onHistoryDelete
     try {
       const found = await call("FindServers", name);
       $(`${name}-found`).replaceChildren(...found.map((server) => element("li", {},
-        element("div", {className: "about"}, server.name, element("small", {className: "hint", textContent: [server.url, server.version && `version ${server.version}`, server.token && "needs a token", server.unable && `can't ${name === "earshot" ? "transcribe" : "speak"} now`].filter(Boolean).join(", ")})),
+        element("div", {className: "about"}, server.name, element("small", {className: "hint", textContent: [server.url, server.version && `version ${server.version}`, server.token && "needs a token", open(server.url) && "not encrypted", server.unable && `can't ${name === "earshot" ? "transcribe" : "speak"} now`].filter(Boolean).join(", ")})),
         button("Use", () => {
           $(`${name}-urls`).value = [...new Set([server.url, ...typed(name).urls])].join("\n");
           $(`${name}-found`).replaceChildren();
