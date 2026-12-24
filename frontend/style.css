@@ -54,6 +54,6 @@ input:not([type="checkbox"]), textarea { padding: .35rem .5rem; box-sizing: bord
 [data-error], [data-failed] { color: var(--bad); }
 [data-good] { color: var(--good); }
 dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: .5rem; }
-dialog form { display: grid; gap: 1rem; }
+dialog .row { margin-top: 1rem; }
 section .card { margin: 0; max-width: none; }
 select { padding: .3rem; }

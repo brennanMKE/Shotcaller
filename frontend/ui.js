@@ -28,10 +28,19 @@ export function confirm(question, yes) {
   const dialog = $("confirm");
   $("confirm-text").textContent = question;
   $("confirm-yes").textContent = yes;
-  dialog.returnValue = "no";
-  dialog.showModal();
+  // Not the close event: it can come so late that it answers the next question.
   return new Promise((resolve) => {
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), {once: true});
+    const answer = (yes) => {
+      dialog.close();
+      resolve(yes);
+    };
+    $("confirm-yes").onclick = () => answer(true);
+    $("confirm-no").onclick = () => answer(false);
+    dialog.oncancel = (event) => { // the Escape key
+      event.preventDefault();
+      answer(false);
+    };
+    dialog.showModal();
   });
 }
 

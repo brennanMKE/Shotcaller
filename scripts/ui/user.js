@@ -74,7 +74,7 @@
       equal([visible("agent-form"), fakes.local.agents.at(-1).name, fakes.local.agents.at(-1).cli], [false, "Bo", "codex"], "added");
       const remove = [...document.querySelectorAll("#local-agents button")].at(-1);
       remove.click(); await settle();
-      $("confirm").close("no"); await settle();
+      $("confirm-no").click(); await settle();
       equal(fakes.local.agents.length, 2, "kept");
       remove.click(); await settle(); await accept();
       equal([fakes.local.agents.length, $("local-agents").children.length], [1, 1], "removed");
