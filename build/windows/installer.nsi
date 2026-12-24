@@ -31,10 +31,10 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Shotcaller installer"
 
 ; Windows does not let a running program be replaced.
-!macro StopIfRunning
-  ${If} ${FileExists} "$INSTDIR\shotcaller.exe"
+!macro StopIfRunning program
+  ${If} ${FileExists} "$INSTDIR\${program}"
     ClearErrors
-    FileOpen $0 "$INSTDIR\shotcaller.exe" a
+    FileOpen $0 "$INSTDIR\${program}" a
     ${If} ${Errors}
       MessageBox MB_OK|MB_ICONEXCLAMATION "Quit Shotcaller first, then try again." /SD IDOK
       SetErrorLevel 2
@@ -67,7 +67,8 @@ Function .onInit
 FunctionEnd
 
 Section
-  !insertmacro StopIfRunning
+  !insertmacro StopIfRunning "shotcaller.exe"
+  !insertmacro StopIfRunning "shotcaller-runner.exe"
 
   !insertmacro FindWebView2
   ${If} $0 == ""
@@ -101,7 +102,8 @@ SectionEnd
 
 ; Settings stay, and so does the WebView2 runtime, which other apps use.
 Section "Uninstall"
-  !insertmacro StopIfRunning
+  !insertmacro StopIfRunning "shotcaller.exe"
+  !insertmacro StopIfRunning "shotcaller-runner.exe"
   Delete "$INSTDIR\shotcaller.exe"
   Delete "$INSTDIR\shotcaller-runner.exe"
   Delete "$INSTDIR\uninstall.exe"

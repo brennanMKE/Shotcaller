@@ -56,7 +56,7 @@ func (h *Hub) ask(r *run, m protocol.Message) {
 			waiting++
 		}
 	}
-	if waiting >= maxApprovals || r.interrupted {
+	if waiting >= maxApprovals || r.Interrupted {
 		return
 	}
 	h.approvals = append(h.approvals, Approval{ID: m.ApprovalID, RunID: r.ID, Runner: r.Runner, RunnerName: r.RunnerName,

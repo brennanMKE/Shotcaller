@@ -472,3 +472,22 @@ func TestLogs(t *testing.T) {
 type writer func([]byte) (int, error)
 
 func (w writer) Write(p []byte) (int, error) { return w(p) }
+
+// The app removes the runner while an agent works. Nobody could stop the agent
+// from there any more.
+func TestRemovedDuringWork(t *testing.T) {
+	l := newLossy(t, time.Minute)
+	l.start()
+	l.ask("1", l.request())
+	l.until("started", func() bool { return l.ran() == 1 })
+	first := l.hub
+	l.opt.Key = "another-key-0123456789"
+	l.launch()
+	defer func() { l.hub = first }() // for the rig, which waits until its runner is gone
+	l.net.cut()
+	l.net.restore()
+	l.until("stopped", func() bool { _, n := l.open(); return n == 1 })
+	if r := l.runner.journal.open()[0].Result; r.Status != protocol.Interrupted {
+		t.Errorf("got %+v", r)
+	}
+}

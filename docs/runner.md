@@ -26,7 +26,7 @@ Now `shotcaller-runner status` should say that it is connected, and the app show
 | `install` | Starts it now and at every login: a LaunchAgent on macOS, a systemd user service on Linux. Run it again after moving the program or changing `PATH` |
 | `restart` | Starts it again. Needed after a change to `runner.json` or a new version of the program. It stops what the agents are doing |
 | `remove` | Removes the service, and keeps the pairing and settings |
-| `address <host:port>` | Follows the app to a new address or port, without pairing again |
+| `address <host:port>` | Follows the app to a new address or port, without pairing again. Agents work on |
 
 The service runs as you, not as root, because agent CLIs keep their sign-in with the user. On macOS it needs you to be signed in on the screen. On Linux, `loginctl enable-linger` starts it at boot.
 

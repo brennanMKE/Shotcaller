@@ -111,27 +111,46 @@ func (f folder) runPaired(ctx context.Context) error {
 		}
 		f.writeStatus(s)
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go f.watch(ctx, c, cancel)
 	for {
-		err := r.Connect(ctx, runner.PairedApp(c))
-		if ctx.Err() != nil {
+		next := f.connect(ctx, r, c)
+		if ctx.Err() != nil || next.Fingerprint != c.Fingerprint || next.Key != c.Key {
 			return nil
 		}
-		// The app turned this runner away. It may be updated, and a new pairing
-		// ends ctx, so stay.
-		log.Print(err)
+		c = next // only the address or the name is new, so the agents work on
+		log.Print("going to ", c.Address, " without a restart")
+	}
+}
+
+// connect serves the app until ctx ends or the pairing changes. It returns the
+// pairing as it is then.
+func (f folder) connect(ctx context.Context, r *runner.Runner, c pairing.Credentials) pairing.Credentials {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	next := make(chan pairing.Credentials, 1)
+	go f.watch(ctx, c, func(now pairing.Credentials) { next <- now; cancel() })
+	for {
+		err := r.Connect(ctx, runner.PairedApp(c))
+		if ctx.Err() == nil {
+			// The app turned this runner away. It may be updated, and a new
+			// pairing ends ctx, so stay.
+			log.Print(err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(againIn):
+				continue
+			}
+		}
 		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(againIn):
+		case now := <-next:
+			return now
+		default:
+			return c
 		}
 	}
 }
 
 // watch calls changed when the pairing file has something new.
-func (f folder) watch(ctx context.Context, c pairing.Credentials, changed func()) {
+func (f folder) watch(ctx context.Context, c pairing.Credentials, changed func(pairing.Credentials)) {
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	for {
@@ -142,7 +161,7 @@ func (f folder) watch(ctx context.Context, c pairing.Credentials, changed func()
 		}
 		if now, err := pairing.LoadCredentials(f.pairing()); err == nil && now != c {
 			log.Print("the pairing has changed")
-			changed()
+			changed(now)
 			return
 		}
 	}

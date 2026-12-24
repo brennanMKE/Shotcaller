@@ -81,6 +81,7 @@ func (s *Service) content() string {
 	}
 	return fmt.Sprintf(`[Unit]
 Description=Shotcaller runner
+ConditionPathExists=%s
 StartLimitIntervalSec=0
 
 [Service]
@@ -93,7 +94,7 @@ TimeoutStopSec=20
 
 [Install]
 WantedBy=default.target
-`, inExec(s.Bin), inExec(s.Dir), inUnit("PATH="+s.Path))
+`, strings.ReplaceAll(s.Bin, "%", "%%"), inExec(s.Bin), inExec(s.Dir), inUnit("PATH="+s.Path))
 }
 
 func inXML(s string) string {
@@ -164,7 +165,15 @@ func (s *Service) unload() error {
 	if s.Run("launchctl", "print", s.target()) != nil {
 		return nil
 	}
-	return s.Run("launchctl", "bootout", s.target())
+	err := s.Run("launchctl", "bootout", s.target())
+	// It can say that it is still in progress while a busy runner stops.
+	for i := 0; err != nil && i < 20; i++ {
+		if s.Run("launchctl", "print", s.target()) != nil {
+			return nil
+		}
+		s.pause()
+	}
+	return err
 }
 
 // Remove stops the service and deletes its file. The runner's own folder stays.

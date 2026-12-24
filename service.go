@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"runtime"
 	"strings"
@@ -69,7 +70,11 @@ func (s *Service) Ask(ctx context.Context, id, runner, agent, text string) (hub.
 		return hub.Answer{}, err
 	}
 	answer, err := s.agents.hub.Ask(ctx, id, runner, agent, conversation, text)
-	s.history.end(id, answer, err)
+	// Without an end, the request is interrupted at the next start, and a late
+	// answer can still be stored.
+	if !errors.Is(err, hub.ErrClosing) && !errors.Is(err, hub.ErrAway) {
+		s.history.end(id, answer, err)
+	}
 	return answer, err
 }
 
@@ -102,10 +107,10 @@ func (s *Service) ServiceStartup(context.Context, application.ServiceOptions) er
 
 // ServiceShutdown is called by Wails when the app quits.
 func (s *Service) ServiceShutdown() error {
-	s.history.close()
 	if s.agents != nil {
-		s.agents.close()
+		s.agents.close() // first, so that an answer that has just come is stored
 	}
+	s.history.close()
 	return nil
 }
 

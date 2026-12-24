@@ -87,10 +87,15 @@ type process struct {
 	runtime.Runtime
 	state   string
 	resumed bool
-	ended   int               // turns that have ended without failing
-	used    time.Time         // when a turn last ended
-	resting bool              // it was ended from here, and not by a fault
-	turns   []string          // sent and not ended, oldest first
+	ended   int       // turns that have ended without failing
+	used    time.Time // when a turn last ended
+	resting bool      // it was ended from here, and not by a fault
+	turns   []string  // sent and not ended, oldest first
+	last    struct {  // the turn that ended last
+		id     string
+		status runtime.Status
+		err    string
+	}
 	joined  map[string]string // steered turn → the turn that has its answer
 	held    []runtime.Turn    // waiting for the running turn to end, oldest first
 	forget  func()            // closes the connections that a turn was allowed to make
@@ -147,11 +152,16 @@ func (s *Session) Send(ctx context.Context, id, text string) (runtime.Delivery, 
 			err = nil
 			delivery = runtime.Started
 		}
+		s.restLater(p)
 	case delivery == runtime.Steered && p.remove(id):
 		if len(p.turns) > 0 && p.turns[0] == before {
 			p.joined[id] = before
 		} else { // the turn it joined has just ended
-			defer s.events.End(id, Result{Status: runtime.StatusCompleted})
+			r := Result{Status: runtime.StatusCompleted}
+			if p.last.id == before {
+				r.Status, r.Err = p.last.status, p.last.err
+			}
+			defer s.events.End(id, r)
 		}
 	}
 	s.mu.Unlock()
@@ -348,8 +358,10 @@ func (s *Session) end(p *process, id string, r Result) {
 		p.forget() // before the next turn begins
 	}
 	s.next(p)
-	p.used = time.Now()
-	time.AfterFunc(s.idle, func() { s.rest(p) })
+	if known {
+		p.last.id, p.last.status, p.last.err = id, r.Status, r.Err
+	}
+	s.restLater(p)
 	s.mu.Unlock()
 	if known {
 		if session := p.SessionID(); session != "" {
@@ -360,6 +372,13 @@ func (s *Session) end(p *process, id string, r Result) {
 	for _, j := range joined {
 		s.events.End(j, Result{Status: r.Status, Err: r.Err})
 	}
+}
+
+// restLater lets the process rest if nothing comes for a while. The caller holds
+// s.mu.
+func (s *Session) restLater(p *process) {
+	p.used = time.Now()
+	time.AfterFunc(s.idle, func() { s.rest(p) })
 }
 
 // rest ends a process that has had no work for a while. The next message starts

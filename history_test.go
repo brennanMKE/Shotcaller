@@ -98,8 +98,9 @@ func TestFollowUpAfterRestart(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	s.history.close()
 	s.agents.hub.Close()
+	time.Sleep(20 * time.Millisecond)
+	s.history.close()
 
 	s = testService(t, path, keepAll)
 	last, err := s.LastConversation()

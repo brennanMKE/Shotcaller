@@ -228,3 +228,35 @@ func TestAllowedConnectionsEndWithTurn(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// joins is a CLI whose turn fails while it takes a message for that turn.
+type joins struct {
+	slow
+	fail func()
+}
+
+func (j *joins) Capabilities() runtime.Capabilities { return runtime.Capabilities{Steer: true} }
+func (j *joins) Send(_ context.Context, t runtime.Turn) (runtime.Delivery, error) {
+	if t.ID == "1" {
+		return runtime.Started, nil
+	}
+	j.fail()
+	return runtime.Steered, nil
+}
+
+func TestJoinsFailedTurn(t *testing.T) {
+	got := map[string]Result{}
+	s := New(Config{}, "", Events{Start: func(string) error { return nil }, End: func(id string, r Result) { got[id] = r }}, func(string) {})
+	cli := &joins{}
+	p := &process{Runtime: cli, joined: map[string]string{}, gone: make(chan struct{})}
+	cli.fail = func() { s.end(p, "1", Result{Status: runtime.StatusFailed, Err: "why"}) }
+	s.proc = p
+	for _, id := range []string{"1", "2"} {
+		if _, err := s.Send(context.Background(), id, "work"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got["2"].Status != runtime.StatusFailed || got["2"].Err != "why" {
+		t.Errorf("got %+v", got)
+	}
+}

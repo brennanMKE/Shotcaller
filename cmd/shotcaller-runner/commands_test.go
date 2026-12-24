@@ -218,7 +218,7 @@ func TestCommands(t *testing.T) {
 		t.Errorf("run: got %v", err)
 	}
 	said, err := os.ReadFile(filepath.Join(c.dir, "runner.log"))
-	if err != nil || !strings.Contains(string(said), "connected to 127.0.0.1") || strings.Contains(string(said), secret.Key) {
+	if err != nil || !strings.Contains(string(said), "connected to 127.0.0.1") || strings.Count(string(said), "without a restart") != 1 || strings.Contains(string(said), secret.Key) {
 		t.Errorf("the log says %s, %v", said, err)
 	}
 }

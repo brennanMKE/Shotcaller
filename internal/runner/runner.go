@@ -213,7 +213,11 @@ func (r *Runner) Connect(ctx context.Context, app App) error {
 			err = &incompatible{status.Reason}
 		}
 		r.state(false, err)
-		if errors.As(err, new(*incompatible)) || errors.Is(err, ErrRefused) {
+		if errors.Is(err, ErrRefused) {
+			r.stopAll()
+			return err
+		}
+		if errors.As(err, new(*incompatible)) {
 			return err
 		}
 		if err.Error() != said { // the app can be away for days
@@ -485,6 +489,23 @@ func (r *Runner) interrupt(id string) {
 	run.cancel() // if it is still on its way to the agent
 	r.mu.Unlock()
 	go run.talk.session.Interrupt(id) // can take seconds
+}
+
+// stopAll interrupts every run. The app has removed this runner, so nobody
+// could stop them or would see their answers.
+func (r *Runner) stopAll() {
+	r.mu.Lock()
+	var open []string
+	for _, id := range r.order {
+		if r.runs[id].result == nil {
+			open = append(open, id)
+		}
+	}
+	r.mu.Unlock()
+	slices.Reverse(open) // what waits goes first, so that it doesn't begin
+	for _, id := range open {
+		r.interrupt(id)
+	}
 }
 
 func (r *Runner) step(id, text string) {

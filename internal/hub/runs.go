@@ -89,12 +89,11 @@ type Waiting struct {
 
 type run struct {
 	saved
-	message     protocol.Message // without text once nobody waits
-	accepted    bool
-	sent        int
-	interrupted bool
-	done        chan outcome      // Ask waits for it; nil when nobody does
-	result      *protocol.Message // that nobody waited for, until it is dismissed
+	message  protocol.Message // without text once nobody waits
+	accepted bool
+	sent     int
+	done     chan outcome      // Ask waits for it; nil when nobody does
+	result   *protocol.Message // that nobody waited for, until it is dismissed
 }
 
 // saved is what the file keeps of a run.
@@ -105,6 +104,9 @@ type saved struct {
 	Agent      string    `json:"agent"`
 	Asked      time.Time `json:"asked"`
 	Lost       bool      `json:"lost,omitempty"` // its runner does not know it
+	// Interrupted means that a person has stopped it, whether its runner knows
+	// that or not.
+	Interrupted bool `json:"interrupted,omitempty"`
 }
 
 type outcome struct {
@@ -246,7 +248,10 @@ func (h *Hub) Interrupt(id string) {
 		return
 	}
 	h.dropApprovals(func(a Approval) bool { return a.RunID == id })
-	r.interrupted = true // sent again if the runner is away now
+	if !r.Interrupted { // sent again if the runner is away now
+		r.Interrupted = true
+		h.save()
+	}
 	if to := h.runners[r.Runner]; to != nil && to.link != nil {
 		_ = to.link.Send(protocol.Message{Type: protocol.Interrupt, RunID: id})
 	}
@@ -354,6 +359,9 @@ func (h *Hub) reconcile(link *protocol.Link, runner string, has []string) {
 		}
 	}
 	for id, r := range h.runs {
+		if r.Runner != runner && r.result == nil && slices.Contains(has, id) {
+			h.adopt(r, runner)
+		}
 		if r.Runner != runner || r.result != nil {
 			continue
 		}
@@ -373,10 +381,24 @@ func (h *Hub) reconcile(link *protocol.Link, runner string, has []string) {
 			}
 			continue
 		}
-		if r.interrupted {
+		if r.Interrupted {
 			_ = link.Send(protocol.Message{Type: protocol.Interrupt, RunID: id})
 		}
 	}
+}
+
+// adopt gives a run to a runner that has it under another id, because its
+// computer was paired again. Only the runner that got a run knows its id, which
+// nobody can guess. The caller holds h.mu.
+func (h *Hub) adopt(r *run, runner string) {
+	if old := h.runners[r.Runner]; r.Runner == Local || runner == Local || (old != nil && old.link != nil) {
+		return
+	}
+	r.Runner = runner
+	if to := h.runners[runner]; to != nil {
+		r.RunnerName = to.info.Name
+	}
+	h.save()
 }
 
 func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
@@ -387,8 +409,7 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 	}
 	r := h.runs[m.RunID]
 	if r != nil && r.Runner != runner {
-		// Another runner's run. Or this computer was paired again, and then
-		// it must keep the answer.
+		// Another runner's run, unless adopt has taken it.
 		h.mu.Unlock()
 		return
 	}
@@ -410,7 +431,7 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 		}
 	case protocol.Finish:
 		h.dropApprovals(func(a Approval) bool { return a.Runner == runner && a.RunID == m.RunID })
-		if r != nil && r.done != nil && m.Reason == protocol.NotStarted && !r.interrupted && r.sent < sends {
+		if r != nil && r.done != nil && m.Reason == protocol.NotStarted && !r.Interrupted && r.sent < sends {
 			// The confirmation makes the runner forget the id first.
 			_ = link.Send(protocol.Message{Type: protocol.FinishAck, RunID: m.RunID})
 			r.accepted = false
@@ -418,7 +439,7 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 			_ = link.Send(r.message)
 			break
 		}
-		if r != nil && r.interrupted && m.Reason == protocol.NotStarted {
+		if r != nil && r.Interrupted && m.Reason == protocol.NotStarted {
 			m = protocol.Message{Status: protocol.Interrupted, RunID: m.RunID}
 		}
 		// A run that is not open was settled before.

@@ -23,7 +23,7 @@ Select **Test** beside the server in Settings.
 
 ## Settings
 
-- **The settings file has a mistake:** what is wrong gets its default, and the rest still counts. The first save keeps the old file as `config.json.bak`.
+- **The settings file has a mistake:** what is wrong gets its default, and the rest still counts. If the file is not JSON at all, for example because a comma is missing, nothing in it counts and nothing can be saved: correct it, or move it away. Otherwise the first save keeps the old file as `config.json.bak`.
 
 ## Agents
 

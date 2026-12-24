@@ -99,6 +99,18 @@ func TestLaunchAgent(t *testing.T) {
 	if !slices.Contains(r.ran, "launchctl bootout gui/501/co.sstools.shotcaller-runner") {
 		t.Errorf("ran %q", r.ran)
 	}
+	r.fail["launchctl bootout"] = 1 // still in progress, and then gone
+	s.Run = func(name string, args ...string) error {
+		if slices.Contains(r.ran, "launchctl bootout gui/501/co.sstools.shotcaller-runner") && args[0] == "print" {
+			return errors.New("gone")
+		}
+		return r.run(name, args...)
+	}
+	r.ran = nil
+	if err := s.Install(); err != nil || !strings.HasPrefix(r.ran[len(r.ran)-1], "launchctl bootstrap") {
+		t.Errorf("a busy runner: %v, ran %q", err, r.ran)
+	}
+	s.Run = r.run
 	r.ran = nil
 	if err := s.Restart(); err != nil {
 		t.Fatal(err)
@@ -122,6 +134,7 @@ func TestSystemd(t *testing.T) {
 	}
 	for _, line := range []string{
 		`ExecStart="/opt/a & \"b\"/50%%/$$x/shotcaller-runner" run --service --dir "/home/me/my runner"`,
+		`ConditionPathExists=/opt/a & "b"/50%%/$x/shotcaller-runner`,
 		`Environment="PATH=/usr/bin:/bin"`, "Restart=always", "WantedBy=default.target",
 	} {
 		if !slices.Contains(strings.Split(string(data), "\n"), line) {

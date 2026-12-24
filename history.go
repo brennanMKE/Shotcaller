@@ -152,8 +152,7 @@ func (h *history) leave(runner, agent string) error {
 	return h.store.Leave(runner, agent)
 }
 
-// close is called before the agents stop, so that the requests they still have
-// are interrupted at the next start, and not failed.
+// close is called after the agents have stopped.
 func (h *history) close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()

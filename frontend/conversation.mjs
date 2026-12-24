@@ -249,7 +249,7 @@ export class Conversation {
   // Shows a stored conversation, or none, in place of the agent's ended runs.
   show(to, turns = []) {
     const past = turns.map((t) => ({id: t.id, text: t.request, to, step: "", delivery: "", times: {}, language: language(t.request),
-      state: {completed: "done", failed: "failed"}[t.status] ?? "stopped", error: t.error, answer: t.status === "completed" ? t.full : undefined, spoken: t.spoken}));
+      state: {completed: "done", failed: "failed", running: "apart"}[t.status] ?? "stopped", error: t.error, answer: t.status === "completed" ? t.full : undefined, spoken: t.spoken}));
     const active = this.active;
     this.runs = [...this.runs.filter((r) => !sameAgent(r.to, to)), ...past.filter((p) => !active.some((a) => a.id === p.id)), ...active.filter((r) => sameAgent(r.to, to))];
     this.onChange();

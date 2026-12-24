@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -514,4 +515,62 @@ func TestApprovalEndsWithConnection(t *testing.T) {
 	if h.Decide("x", true) {
 		t.Error("allowed a question that nobody waits for")
 	}
+}
+
+// A computer that is paired again has another id, and still has its requests.
+func TestPairedAgain(t *testing.T) {
+	h, _ := setup(t, Options{Away: 50 * time.Millisecond, Identify: func(key string) (string, string, bool) { return key, "Runner " + key, true }})
+	s := httptest.NewServer(h.Paired())
+	t.Cleanup(s.Close)
+	join := func(key string, runs ...string) fakeRunner {
+		t.Helper()
+		ws, _, err := dial(t, s.URL, http.Header{"Authorization": {"Bearer " + key}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := fakeRunner{t, protocol.NewLink(ws, protocol.DefaultTiming)}
+		t.Cleanup(r.Close)
+		r.send(protocol.Message{Type: protocol.Hello, Version: protocol.Version, Runner: "desk", Runs: runs})
+		eventually(t, "online", func() bool {
+			return slices.ContainsFunc(h.Runners(), func(r Runner) bool { return r.ID == key && r.Online })
+		})
+		return r
+	}
+	old := join("old")
+	got := make(chan result, 1)
+	go func() {
+		a, err := h.Ask(context.Background(), "1", "old", "Elliot", "c", "hi")
+		got <- result{a, err}
+	}()
+	old.want(protocol.Run, "1")
+	join("other", "1") // can't take a request from a runner that is here
+	if w := h.Waiting(); len(w) != 0 {
+		t.Errorf("got %+v", w)
+	}
+	old.Close()
+	if g := wait(t, got); !errors.Is(g.err, ErrAway) {
+		t.Errorf("got %+v", g)
+	}
+	again := join("new", "1")
+	h.Remove("old")
+	again.send(protocol.Message{Type: protocol.Finish, RunID: "1", Status: protocol.Completed, Spoken: "Yes."})
+	eventually(t, "the answer", func() bool {
+		w := h.Waiting()
+		return len(w) == 1 && w[0].State == Answered && w[0].RunnerName == "Runner new"
+	})
+}
+
+// A person stops a request while its runner is away, and closes the app.
+func TestStopIsRemembered(t *testing.T) {
+	opt := Options{Away: 50 * time.Millisecond, File: filepath.Join(t.TempDir(), "requests.json")}
+	h, url := setup(t, opt)
+	r := connect(t, h, url)
+	got := ask(h, "1")
+	r.want(protocol.Run, "1")
+	r.Close()
+	wait(t, got)
+	h.Interrupt("1")
+	h.Close()
+	h, url = setup(t, opt)
+	connect(t, h, url, "1").want(protocol.Interrupt, "1")
 }
