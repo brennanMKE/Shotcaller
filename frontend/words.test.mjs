@@ -20,7 +20,7 @@ test("names at the start choose the agent", () => {
     ["Mina, are you there?", "Mina", "are you there?"],
     ["보람아, 테스트 돌려 줘", "보람", "테스트 돌려 줘"],
     ["보람 테스트 돌려 줘", "보람", "테스트 돌려 줘"],
-    ["보랑님, 테스트 돌려 줘", null, "보랑님, 테스트 돌려 줘"], // too short to guess
+    ["보랑님, 테스트 돌려 줘", "보람", "테스트 돌려 줘"], // one letter misheard
     ["Elliot.", "Elliot", ""],
   ]) assert.deepEqual(routed(said), [name, rest], said);
 });
@@ -29,7 +29,7 @@ test("other requests are left alone", () => {
   for (const said of [
     "Run the tests and tell Elliot", "Ask Mina about it", "Same as before, please", "Idiot, that is wrong",
     "Eliot run the tests", // not exact, and nothing shows that it is a name
-    "Same, please.", "테스트 돌려 줘", "",
+    "Same, please.", "테스트 돌려 줘", "보통, 어떻게 해?", "사람아, 도와줘", "보랑 테스트 돌려 줘", "",
   ]) assert.deepEqual(routed(said), [null, said], said);
 });
 
