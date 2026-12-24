@@ -11,6 +11,9 @@ go.work.sum
 /frontend/package.json.md5
 node_modules/
 
+# Windows resources, made by scripts/build-windows.sh
+*.syso
+
 # Runner binary built at the root
 /shotcaller-runner
 /shotcaller-runner.exe

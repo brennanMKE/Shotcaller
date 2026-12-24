@@ -1,17 +1,99 @@
 #!/bin/sh
-# Builds build/bin/Shotcaller.app. macOS allows the microphone only for an app
-# bundle. The default signature is ad hoc, so macOS may ask for the microphone
-# again after a rebuild. Set SIGN_IDENTITY to use a certificate instead.
+# Builds build/bin/Shotcaller.app, for Apple Silicon. macOS allows the
+# microphone only for an app bundle.
+#
+#   scripts/build-mac.sh       the app, for this Mac
+#   scripts/build-mac.sh dmg   the app and a disk image, for other Macs
+#
+# SIGN_IDENTITY   certificate to sign with. The app alone is signed ad hoc (-)
+#                 by default, so macOS may ask for the microphone again after a
+#                 rebuild. A disk image uses "Developer ID Application".
+# NOTARY_PROFILE  notarytool keychain profile. Only when it is set does the
+#                 script send the disk image to Apple and staple the tickets.
 set -eu
 cd "$(dirname "$0")/.."
+target=${1:-app}
+notary=${NOTARY_PROFILE:-}
+case $target in
+  app) identity=${SIGN_IDENTITY:--} ;;
+  dmg) identity=${SIGN_IDENTITY:-Developer ID Application} ;;
+  *) echo "usage: scripts/build-mac.sh [dmg]" >&2; exit 2 ;;
+esac
+if [ -n "$notary" ]; then
+  if [ "$target" != dmg ] || [ "$identity" = - ]; then
+    echo "NOTARY_PROFILE needs \"dmg\" and a Developer ID certificate" >&2
+    exit 2
+  fi
+  xcrun notarytool history --keychain-profile "$notary" >/dev/null # fail before the build
+fi
+
+version=$(cat internal/version/VERSION)
 app=build/bin/Shotcaller.app
+dmg=build/bin/Shotcaller-$version-arm64.dmg
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+[ "$target" = app ] || rm -f "$dmg" # so that a failure leaves no older one
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp build/darwin/Info.plist "$app/Contents/Info.plist"
+plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -insert CFBundleVersion -string "$version" "$app/Contents/Info.plist"
+cp build/icon/Shotcaller.icns "$app/Contents/Resources/"
 # Match LSMinimumSystemVersion in Info.plist.
 export MACOSX_DEPLOYMENT_TARGET=13.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0"
-go build -tags production -o "$app/Contents/MacOS/Shotcaller" .
-go build -o "$app/Contents/MacOS/shotcaller-runner" ./cmd/shotcaller-runner
-codesign --force --sign "${SIGN_IDENTITY:--}" "$app/Contents/MacOS/shotcaller-runner"
-codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
+export GOOS=darwin GOARCH=arm64 CGO_ENABLED=1
+go build -trimpath -tags production -o "$app/Contents/MacOS/Shotcaller" .
+go build -trimpath -o "$app/Contents/MacOS/shotcaller-runner" ./cmd/shotcaller-runner
+chmod -R u=rwX,go=rX "$app" # for every account on the Mac, whatever the umask here
+
+# Always the hardened runtime, so that a build for this Mac behaves like a
+# release. The runner needs no entitlements: the agent CLIs it starts have
+# their own signatures, and Seatbelt needs none.
+sign() {
+  if [ "$identity" = - ]; then
+    codesign --force --sign - "$@"
+  else
+    codesign --force --timestamp --sign "$identity" "$@"
+  fi
+}
+sign --options runtime --identifier co.sstools.Shotcaller.runner "$app/Contents/MacOS/shotcaller-runner"
+sign --options runtime --entitlements build/darwin/app.entitlements "$app"
+codesign --verify --deep --strict "$app"
 echo "$app"
+[ "$target" = dmg ] || exit 0
+
+# notarize <file to send> <what gets the ticket>
+notarize() {
+  result=$(mktemp)
+  xcrun notarytool submit "$1" --keychain-profile "$notary" --wait --output-format json > "$result" ||
+    { cat "$result" >&2; exit 1; }
+  if [ "$(plutil -extract status raw "$result")" != Accepted ]; then
+    cat "$result" >&2
+    xcrun notarytool log "$(plutil -extract id raw "$result")" --keychain-profile "$notary" >&2
+    exit 1
+  fi
+  rm "$result"
+  xcrun stapler staple "$2"
+}
+
+# The app gets its own ticket, so that it also opens without a network after it
+# is copied out of the disk image.
+if [ -n "$notary" ]; then
+  ditto -c -k --keepParent "$app" build/bin/Shotcaller.zip
+  notarize build/bin/Shotcaller.zip "$app"
+  rm build/bin/Shotcaller.zip
+fi
+
+staging=$(mktemp -d)
+trap 'rm -rf "$staging"' EXIT
+chmod 755 "$staging"
+ditto "$app" "$staging/Shotcaller.app"
+ln -s /Applications "$staging/Applications"
+hdiutil create -quiet -volname Shotcaller -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
+sign "$dmg"
+if [ -n "$notary" ]; then
+  notarize "$dmg" "$dmg"
+  spctl --assess --type execute --verbose "$app"
+  spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+else
+  echo "Not notarized: other Macs will block it."
+fi
+echo "$dmg"

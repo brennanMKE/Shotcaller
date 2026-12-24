@@ -1,0 +1,15 @@
+# Ubuntu 24.04 lets only programs with a profile make user namespaces. WebKit
+# needs them to isolate web pages, and the runner to sandbox agents. Like
+# Ubuntu's own profiles for browsers, these restrict nothing else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile shotcaller /usr/lib/shotcaller/shotcaller flags=(unconfined) {
+  userns,
+  include if exists <local/shotcaller>
+}
+
+profile shotcaller-runner /usr/lib/shotcaller/shotcaller-runner flags=(unconfined) {
+  userns,
+  include if exists <local/shotcaller-runner>
+}
