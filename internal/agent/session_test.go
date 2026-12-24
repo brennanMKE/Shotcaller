@@ -207,3 +207,24 @@ func TestInterruptAfterSlowSend(t *testing.T) {
 	default:
 	}
 }
+
+// What a turn was allowed to reach is closed before the next turn begins.
+func TestAllowedConnectionsEndWithTurn(t *testing.T) {
+	var order []string // every entry is made before the next step of the test
+	s := New(Config{}, "", Events{Start: func(string) error { return nil }, End: func(id string, _ Result) { order = append(order, "end "+id) }}, func(string) {})
+	cli := &late{stopped: make(chan struct{}, 1), sent: make(chan string)}
+	p := &process{Runtime: cli, joined: map[string]string{}, gone: make(chan struct{}), forget: func() { order = append(order, "forget") }}
+	s.proc = p
+	go s.Send(context.Background(), "1", "one")
+	<-cli.sent
+	if d, err := s.Send(context.Background(), "2", "two"); err != nil || d != runtime.Queued {
+		t.Fatal(d, err)
+	}
+	s.end(p, "1", Result{Status: runtime.StatusCompleted})
+	order = append(order, "sent "+<-cli.sent)
+	s.end(p, "2", Result{Status: runtime.StatusCompleted})
+	s.end(p, "2", Result{Status: runtime.StatusCompleted}) // reported twice
+	if got := strings.Join(order, ", "); got != "forget, end 1, sent 2, forget, end 2" {
+		t.Error(got)
+	}
+}

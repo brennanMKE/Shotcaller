@@ -133,6 +133,61 @@ func TestLiveRestart(t *testing.T) {
 
 // The real Claude Code in the real sandbox reaches another site only after a
 // person allows it. macOS only: elsewhere the sandbox does not filter hosts.
+// A program that the agent leaves running keeps no connection that was allowed
+// for a request that is over.
+func TestLiveApprovalEnds(t *testing.T) {
+	if os.Getenv("SHOTCALLER_LIVE") == "" || runtime.GOOS != "darwin" {
+		t.Skip("set SHOTCALLER_LIVE=1 to run, on macOS")
+	}
+	home, _ := os.UserHomeDir()
+	work, err := os.MkdirTemp(home, "shotcaller-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(work)
+	script := `#!/bin/bash
+proxy=${HTTPS_PROXY#http://}
+exec 3<>"/dev/tcp/${proxy%:*}/${proxy#*:}"
+printf 'CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n' >&3
+read -r line <&3
+echo "$line" >opened
+cat <&3 >/dev/null
+echo yes >closed
+`
+	if err := os.WriteFile(filepath.Join(work, "hold.sh"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a := testAgents(t, `{"agents":[{"name":"Elliot","model":"haiku","workspace":"`+work+`","network":"ask"}]}`)
+	waitUntil(t, a, "online", func(s Status) bool { return len(s.Runners) == 1 && s.Runners[0].Online })
+	s := &Service{agents: a}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			for _, q := range s.Approvals() {
+				s.Decide(q.ID, q.Host == "example.com")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}()
+	if _, err := s.Ask(t.Context(), "1", "local", "Elliot", "Run exactly this command once with your shell tool, not in its background mode, and then say done: (nohup ./hold.sh >/dev/null 2>&1 &) ; sleep 5; cat opened"); err != nil {
+		t.Fatal(err)
+	}
+	opened, _ := os.ReadFile(filepath.Join(work, "opened"))
+	if !strings.Contains(string(opened), "200") {
+		t.Fatalf("the program got no connection: %q", opened)
+	}
+	start := time.Now()
+	for time.Since(start) < 5*time.Second {
+		if _, err := os.Stat(filepath.Join(work, "closed")); err == nil {
+			t.Logf("closed %.1f s after the request", time.Since(start).Seconds())
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Error("the connection is still open")
+}
+
 func TestLiveApproval(t *testing.T) {
 	if os.Getenv("SHOTCALLER_LIVE") == "" || runtime.GOOS != "darwin" {
 		t.Skip("set SHOTCALLER_LIVE=1 to run, on macOS")

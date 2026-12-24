@@ -93,6 +93,7 @@ type process struct {
 	turns   []string          // sent and not ended, oldest first
 	joined  map[string]string // steered turn → the turn that has its answer
 	held    []runtime.Turn    // waiting for the running turn to end, oldest first
+	forget  func()            // closes the connections that a turn was allowed to make
 	control sync.Mutex        // held to send or interrupt, so an interrupt can't hit the next turn
 	gone    chan struct{}
 }
@@ -343,6 +344,9 @@ func (s *Session) end(p *process, id string, r Result) {
 			delete(p.joined, j)
 		}
 	}
+	if known && p.forget != nil {
+		p.forget() // before the next turn begins
+	}
 	s.next(p)
 	p.used = time.Now()
 	time.AfterFunc(s.idle, func() { s.rest(p) })
@@ -466,6 +470,7 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 		}
 		spec.CodexHome, spec.CodexEnvHome = mirror.Real, mirror.Dir
 	}
+	var forget func()
 	if mech != "" {
 		spec.Outer = true
 		sandbox := &confine.Sandbox{
@@ -475,10 +480,11 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 		}
 		if c.Ask != nil {
 			sandbox.Ask = func(ctx context.Context, host string) bool { return s.mayReach(ctx, state, host) }
+			forget = sandbox.CloseAsked
 		}
 		spec.Confine = sandbox
 	}
-	p := &process{Runtime: newRuntime(), state: state, resumed: s.resume != "", joined: map[string]string{}, gone: make(chan struct{})}
+	p := &process{Runtime: newRuntime(), state: state, resumed: s.resume != "", joined: map[string]string{}, gone: make(chan struct{}), forget: forget}
 	if err := p.Start(ctx, spec); err != nil {
 		if ctx.Err() == nil {
 			s.resume = "" // it may be the saved session: the next message starts a new one

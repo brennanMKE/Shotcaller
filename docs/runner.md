@@ -69,7 +69,7 @@ This does not replace the sandbox, and it has limits:
 
 - **On Linux nothing filters sites.** An agent with `workspace` access can push or deploy with whatever credentials it can read. Use `chat` access if that matters.
 - Allowing a site allows everything there: reading, pushing and deleting. It covers whatever computer the name leads to, also on your own network.
-- Only new connections are asked about. One that a program of the agent keeps open can go on after the request, until that program ends.
+- When the request ends, connections to that site are closed, also those of programs the agent left running. What was already sent can't be taken back.
 - Nothing asks before the agent changes or deletes files in its own workspace. Use version control.
 - The CLI's own web search and page reading run at the provider for some CLIs, and are not filtered.
 - Git over SSH does not work, because only web connections can be allowed. Use HTTPS.
