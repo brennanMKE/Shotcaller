@@ -60,6 +60,7 @@ func newDesktop(app *application.App, window *application.WebviewWindow) *deskto
 	d.stop = d.menu.Add("Stop agent").OnClick(action("stop"))
 	d.menu.AddSeparator()
 	d.menu.Add("Show Shotcaller").OnClick(func(*application.Context) { d.show() })
+	d.menu.Add("Developer window").OnClick(func(*application.Context) { openDeveloper() })
 	d.menu.Add("Quit Shotcaller").OnClick(func(*application.Context) { app.Quit() })
 	d.tray.SetMenu(d.menu)
 	d.draw()

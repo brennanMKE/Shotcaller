@@ -1,12 +1,12 @@
 # When something doesn't work
 
-**Settings > Check this computer > Run check** tests the microphone, sound and both servers, and says which failed.
+**Settings > About > Open the developer window > Run check** tests the microphone, sound and both servers, and says which failed.
 
 ## Microphone
 
 - **"Could not use the microphone":** allow it for Shotcaller in the system's settings. On a Mac: System Settings > Privacy & Security > Microphone. Then open Shotcaller again.
 - **It hears nothing:** choose the microphone in Settings, and look at its level in the system's sound settings.
-- **It sends before you have finished:** choose a longer pause in Settings. After a sentence that sounds unfinished, it waits 1.3 seconds longer by itself.
+- **It sends before you have finished:** choose a longer time under **Send after** in Settings, or turn off **Send by itself when I stop speaking** and send with the button.
 - **It reacts to the room:** choose **Only while I hold a button**.
 
 ## It answers itself
@@ -15,11 +15,11 @@ Choose **Always on, with speakers**, which ignores the microphone while the app 
 
 ## Speech servers
 
-Select **Test** beside the server in Settings.
+The main window says when a speech server does not answer. **Settings > Speech servers** says why, beside each one.
 
 - **It can't be reached:** open `http://<address>/ui/` in a browser on the same computer. Check that the server runs, and that it listens on an address this computer can reach, not only on `127.0.0.1` of the other one.
 - **The token is refused:** each server has tokens of its own. Paste it again without spaces.
-- **Find on this network shows nothing:** the server must be on the same local network and announce itself, which older versions don't do and a server that listens only on `127.0.0.1` can't. Type the address over Tailscale. On a Mac, Shotcaller needs System Settings → Privacy & Security → Local Network. A firewall can also keep the answers away.
+- **Look on this network finds nothing:** the server must be on the same local network and announce itself, which older versions don't do and a server that listens only on `127.0.0.1` can't. Type the address over Tailscale. On a Mac, Shotcaller needs System Settings → Privacy & Security → Local Network. A firewall can also keep the answers away.
 - **The address is refused:** only private and Tailscale addresses are allowed.
 
 ## Settings

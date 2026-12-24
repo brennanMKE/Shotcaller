@@ -83,7 +83,7 @@ code, pre { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .times { font-size: 12px; color: var(--muted); }
 
 /* What needs a person, always above the dock */
-#attention { flex: 0 1 auto; max-height: 62%; overflow: auto; display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+#attention { flex: 0 1 auto; grid-auto-rows: max-content; max-height: 62%; overflow: auto; display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
 #attention h2 { font: 600 13px/1.3 system-ui, sans-serif; letter-spacing: .02em; }
 .asks { border-left: 5px solid var(--accent); }
 #approvals-list, #waiting-list, #approvals-list li, #waiting-list li { display: grid; gap: 8px; }
@@ -132,7 +132,7 @@ code, pre { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .todo { grid-column: 2; display: grid; gap: 6px; }
 
 /* History and Settings */
-#history, #settings { height: 100%; overflow: auto; padding: 14px 12px 20px; display: grid; gap: 12px; align-content: start; }
+#history, #settings { height: 100%; overflow: auto; grid-auto-rows: max-content; padding: 14px 12px 20px; display: grid; gap: 12px; align-content: start; }
 #settings h2 { margin-top: 10px; }
 .plain { display: grid; gap: 8px; }
 .plain li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 9px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
@@ -168,3 +168,25 @@ code, pre { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 dialog { max-width: min(26rem, 90vw); padding: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: 10px; }
 dialog::backdrop { background: light-dark(rgb(50 65 45 / .35), rgb(0 0 0 / .5)); }
 dialog .row { margin-top: 14px; }
+
+/* The developer window */
+.dev { font-size: 13px; }
+.dev h1 { font-size: 15px; }
+.dev main { overflow: auto; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 8px; align-content: start; }
+.dev h2 { margin-top: 8px; font: 600 12px/1.3 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.dev .row h2 { margin: 0; }
+.dev .row { margin-top: 8px; }
+.dev pre { margin: 0; padding: 8px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.dev pre:empty { display: none; }
+#dev-now { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0; }
+#dev-now dt { color: var(--muted); }
+#dev-now dd { margin: 0; }
+#dev-level { display: flex; align-items: center; gap: 8px; }
+#dev-level meter { flex: 1; }
+#dev-level code { min-width: 5.5rem; text-align: right; }
+.scroll { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+th { color: var(--muted); font-weight: 500; }
+th:first-child, td:first-child { text-align: left; }
+#dev-log { height: 200px; }

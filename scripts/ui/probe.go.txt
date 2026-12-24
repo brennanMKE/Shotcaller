@@ -16,3 +16,10 @@ func init() {
 		}
 	}()
 }
+
+// CloseDeveloper closes the developer window, as a person would.
+func (s *Service) CloseDeveloper() {
+	if window, ok := application.Get().Window.GetByName(developerWindow); ok {
+		window.Close()
+	}
+}

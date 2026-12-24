@@ -13,7 +13,7 @@ Talk to your agents. Shotcaller is a desktop app that listens, works out when yo
 ## How it works
 
 1. Select **Start listening** once, then talk. Or hold a button while you talk.
-2. When you pause, your words go to an agent as a request. There is no send button to press.
+2. When you stop, your words are written and go to an agent as a request a quarter second later. You can make that longer, or send with the button.
 3. A **runner** on one of your computers does the work with Claude Code, Codex or OpenCode.
 4. Shotcaller speaks a short answer and shows the full one on screen. The voice is computer-generated.
 
@@ -39,11 +39,11 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 
 1. Start Earshot and Mouthpiece. On the same Mac their addresses are `http://127.0.0.1:8090` and `http://127.0.0.1:8091`.
 2. Open Shotcaller. A short guide leads you through the rest.
-3. **Speech servers:** enter both addresses, or select **Find on this network** if the servers announce themselves. Enter a token if the server has one. Select **Save**. Each should say "It works."
+3. **Speech servers:** select **Look on this network**, then **Use** beside one Earshot and one Mouthpiece that you know. Or type their addresses, for example over Tailscale, which this does not search. Enter a token if the server needs one. Both should say "Works".
    Without the app, `scripts/discover.sh config.json` in a copy of this repository writes the addresses it finds to a settings file. Check them, because anyone on the network can announce a server.
 4. **Microphone:** select **Allow the microphone**, and agree when the system asks.
 5. **Agent:** give it a name that is easy to say, and choose the folder it works in. It can change files and run commands in that folder.
-6. Select **Ask the agent to say hello**, then **Start listening**, and ask something.
+6. Select **Say hello**, then **Start listening**, and ask something.
 
 ## Things you can say
 
@@ -56,6 +56,8 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 | "Say that again", "다시 말해 줘" | You hear the last answer again |
 
 These count only as a whole turn: "Stop the server" is a request like any other. You can add to a request while the agent works on it.
+
+The line above the big button says what the app does now, and whether your speech servers answer. Orange means that something happens now, or that it needs you.
 
 Closing the window leaves Shotcaller in the menu bar or tray. Its icon has a filled middle while the microphone is on.
 

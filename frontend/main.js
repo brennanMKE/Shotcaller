@@ -1,8 +1,9 @@
 import {Call, Events} from "/wails/runtime.js";
-import {encodeWAV, fromBase64, toBase64} from "./audio.mjs";
+import {decibels, encodeWAV, fromBase64, rms, toBase64} from "./audio.mjs";
 import {setUpApprovals} from "./approvals.js";
 import {checkComputer} from "./check.js";
 import {Conversation} from "./conversation.mjs";
+import {devEvent} from "./debug.mjs";
 import {setUpHistory} from "./history.js";
 import {render} from "./markdown.mjs";
 import {chime, openMicrophone, play} from "./microphone.js";
@@ -11,7 +12,7 @@ import {setUpSettings} from "./settings.js";
 import {phrase} from "./phrases.mjs";
 import {Speaker} from "./speaker.mjs";
 import {Listener} from "./talk.mjs";
-import {$, button, describe, element, report, show} from "./ui.js";
+import {$, button, describe, element, show} from "./ui.js";
 import {shown, trouble} from "./view.mjs";
 import {setUpWaiting} from "./waiting.js";
 
@@ -26,7 +27,7 @@ let problem = ""; // shown until the next request
 let unwell; // what trouble() says about the speech servers
 
 const speaker = new Speaker({
-  synth: async (text, language) => fromBase64(await call("Speak", text, language)),
+  synth: (text, language) => timed("mouthpiece", {characters: text.length}, async () => fromBase64(await call("Speak", text, language))),
   play,
   onChange: () => draw(),
   onError: (error) => {
@@ -199,11 +200,11 @@ function draw() {
   $("doubted").hidden = !talk.doubted;
   $("doubted-text").textContent = `Heard “${talk.doubted}”, which the app had just said itself.`;
   $("send").disabled = checking || !chosen()?.online;
-  $("check").disabled = checking || Boolean(talk.active.length) || speaker.speaking;
   drawChoice();
   $("attention").hidden = [...$("attention").children].every((part) => part.hidden);
   $("needs").hidden = !needs() && !ended;
   drawLog();
+  tellDeveloper(phase);
   const state = {phase, micOn: on, speaking: speaker.speaking, working: !$("stop").disabled, needs: !$("needs").hidden};
   if (pageState === (pageState = JSON.stringify(state))) return;
   showState();
@@ -360,10 +361,10 @@ function drawGuide() {
 }
 
 const listener = new Listener({
-  open: (onBlock) => openMicrophone(onBlock, {device: settings.current?.microphone, onLost: microphoneLost}),
+  open: (onBlock) => openMicrophone(measured(onBlock), {device: settings.current?.microphone, onLost: microphoneLost}),
   transcribe: async (blocks, sampleRate) => {
     try {
-      return (await call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value)).text;
+      return (await timed("earshot", {seconds: blocks.reduce((n, b) => n + b.length, 0) / sampleRate}, () => call("Transcribe", toBase64(encodeWAV(blocks, sampleRate)), $("language").value))).text;
     } catch (error) {
       error.code = error.cause?.code;
       if (error.code !== "no_speech") settings.look(false, true);
@@ -374,7 +375,10 @@ const listener = new Listener({
     problem = "";
     talk.turn(text, ended);
   },
-  onHearing: (on) => talk.hear(on),
+  onHearing: (on) => {
+    if (on !== talk.hearing) dev("turn", {what: on || "over"});
+    talk.hear(on);
+  },
   onPartial: (partial) => talk.set({partial}),
   deaf: () => mode() === "speakers" && speaker.sounding,
   wait: () => (settings.current?.wait_ms ?? 250) / 1000,
@@ -509,7 +513,11 @@ $("new").addEventListener("click", async () => {
 addEventListener("keydown", (event) => {
   if ($("confirm").open) return;
   if (event.key === "Escape" && speaker.speaking) return talk.stopSpeaking();
-  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+  if (event.shiftKey) {
+    if (event.key.toLowerCase() === "d") call("OpenDeveloper");
+    return;
+  }
   if (event.key === ",") go("settings");
   else if (event.key.toLowerCase() === "n" && !$("talk").hidden) $("new").click();
   else return;
@@ -542,8 +550,14 @@ $("compose").addEventListener("submit", (event) => {
   problem = "";
   talk.say(text);
 });
-Events.On("accept", ({data}) => talk.accept(data.id, data.delivery));
-Events.On("step", ({data}) => talk.step(data.id, data.text));
+Events.On("accept", ({data}) => {
+  dev("agent", {what: data.delivery, id: short(data.id)});
+  talk.accept(data.id, data.delivery);
+});
+Events.On("step", ({data}) => {
+  dev("agent", {what: "step", id: short(data.id)});
+  talk.step(data.id, data.text);
+});
 Events.On("agents", () => {
   showAgents();
   showWaiting();
@@ -555,31 +569,81 @@ Events.On("listener", runners.load);
 Events.On("pairing", ({data}) => runners.paired(data));
 Events.On("history", ({data}) => fail(data.problem));
 
-function addResult({name, ok, detail}) {
-  const item = document.createElement("li");
-  item.toggleAttribute("data-failed", !ok);
-  const extra = typeof detail === "string" ? detail :
-    Object.entries(detail).map(([k, v]) => `${k} ${v}`).join(", ");
-  item.textContent = `${ok ? "Passed" : "Failed"}: ${name}${extra ? ` (${extra})` : ""}`;
-  $("results").append(item);
-}
-
-async function runCheck(onResult = addResult) {
+async function runCheck(onResult) {
   if (talk.microphone !== "off") stopListening();
   checking = true;
-  $("results").replaceChildren();
   draw();
-  report("checking", "Checking. You will hear two short sets of tones.");
   const results = await checkComputer({
     checkEarshot: () => call("CheckEarshot"),
     checkMouthpiece: () => call("CheckMouthpiece"),
   }, onResult);
-  report("checking", "Check finished.");
   checking = false;
   draw();
   return results;
 }
-$("check").addEventListener("click", () => runCheck());
+
+// The developer window, while it is open.
+let devOpen = false;
+const dev = (kind, fields) => { if (devOpen) Events.Emit("dev", devEvent(kind, fields)); };
+const short = (id) => id.slice(-4);
+const canCheck = () => !checking && !talk.active.length && !speaker.speaking;
+Events.On("developer", ({data}) => {
+  devOpen = data;
+  told.clear();
+  draw();
+});
+Events.On("dev-check", async () => {
+  if (!canCheck()) return;
+  const say = (text) => Events.Emit("dev-checking", text);
+  say("Checking. You will hear two short sets of tones.");
+  await runCheck((result) => Events.Emit("dev-result", result));
+  say("Check finished.");
+});
+$("developer").addEventListener("click", () => call("OpenDeveloper"));
+
+const told = new Map(); // what the developer window knows of each run
+function tellDeveloper(phase) {
+  if (!devOpen) return;
+  const once = (key, value, send) => {
+    const text = JSON.stringify(value);
+    if (told.get(key) !== text) send();
+    told.set(key, text);
+  };
+  const state = {phase, microphone: talk.microphone, mode: mode(), automatic: settings.current?.automatic, checking, busy: !canCheck()};
+  once("state", state, () => dev("state", state));
+  for (const run of talk.runs) {
+    const id = short(run.id);
+    once(run.id, run.state, () => dev("agent", {what: run.state === "working" ? "asked" : run.state, id, agent: run.to.agent, computer: runnerName(run.to.runner)}));
+    if (Object.keys(run.times).length) once(`${run.id} times`, run.times, () => dev("times", {id, ...run.times}));
+  }
+}
+
+// Measures the sound ten times a second.
+function measured(onBlock) {
+  let blocks = [], next = 0;
+  return (block) => {
+    onBlock(block);
+    if (!devOpen) return;
+    blocks.push(block);
+    if (performance.now() < next) return;
+    next = performance.now() + 100;
+    dev("level", {db: Math.max(-99, decibels(rms(blocks)))});
+    blocks = [];
+  };
+}
+
+// Tells how long a call to a speech server took.
+async function timed(server, about, work) {
+  const start = performance.now();
+  try {
+    const result = await work();
+    dev("speech", {server, ...about, ms: performance.now() - start});
+    return result;
+  } catch (error) {
+    dev("speech", {server, ...about, ms: performance.now() - start, error: error.cause?.code ?? "failed"});
+    throw error;
+  }
+}
 
 const startup = await call("Startup");
 if (startup.autoCheck) {
@@ -588,7 +652,6 @@ if (startup.autoCheck) {
     JSON.stringify({os: startup.os, userAgent: navigator.userAgent, complete, results}, null, 2), complete);
   await save(false);
   await runCheck((result) => {
-    addResult(result);
     results.push(result);
     save(false);
   });

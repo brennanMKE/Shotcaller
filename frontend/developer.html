@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shotcaller Developer</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/developer.js"></script>
+</head>
+<body class="dev">
+<header class="bar"><h1>Developer</h1><span class="space"></span><button id="check" class="small" type="button">Run check</button></header>
+<main>
+  <h2>Now</h2>
+  <dl id="dev-now">
+    <dt>State</dt><dd id="dev-state">Waiting for the main window…</dd>
+    <dt>Sound level</dt><dd id="dev-level"><meter min="-80" max="0" value="-80" aria-label="Sound level"></meter> <code>off</code></dd>
+    <dt>Versions</dt><dd id="dev-versions"></dd>
+  </dl>
+  <h2>Check</h2>
+  <p class="hint">Tests the microphone, sound and both speech servers. Use speakers, not headphones, to test echo cancellation.</p>
+  <p id="checking" role="status"></p>
+  <ul id="results"></ul>
+  <h2>Times of the last requests</h2>
+  <div class="scroll"><table><thead><tr><th>Request</th><th>text</th><th>answer</th><th>sound</th></tr></thead><tbody id="dev-times"></tbody></table></div>
+  <h2>Speech servers</h2>
+  <pre id="dev-servers"></pre>
+  <div class="row"><h2>Found on this network</h2><button id="dev-find" class="small" type="button">Look now</button><span id="dev-find-status" class="hint" role="status"></span></div>
+  <pre id="dev-records">Nothing yet.</pre>
+  <h2>Connections</h2>
+  <pre id="dev-connections"></pre>
+  <div class="row"><h2>Events</h2><button id="dev-pause" class="small" type="button" aria-pressed="false">Pause</button><button id="dev-clear" class="small" type="button">Clear</button><button id="dev-copy" class="small" type="button">Copy log</button></div>
+  <p class="hint">Kept in memory, gone when this window closes. It never shows what was said.</p>
+  <pre id="dev-log" tabindex="0" aria-label="Events"></pre>
+</main>
+</body>
+</html>

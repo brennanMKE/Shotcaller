@@ -328,6 +328,29 @@
       await settings.look(false, true); await settle();
       equal([text("status"), visible("fix")], ["Ready. The speech servers answer.", false], "both answer");
     },
+    "the developer window": async () => {
+      const sent = [];
+      Events.On("dev", ({data}) => sent.push(data));
+      Events.On("dev-checking", ({data}) => sent.push({kind: "check", data}));
+      const until = async (what, ready) => {
+        for (let i = 0; !ready(); i++) {
+          if (i === 4000) throw new Error(`no ${what}: ${JSON.stringify(sent).slice(-500)}`);
+          await settle();
+        }
+      };
+      await send("A private question"); await answer("A private question", "A private answer."); await finish();
+      equal([devOpen, sent], [false, []], "nothing is sent while it is closed");
+      document.querySelector("nav [data-view=settings]").click(); await settle();
+      await click("developer");
+      await until("developer window", () => devOpen); // the real window has loaded and says so
+      document.querySelector("nav [data-view=talk]").click(); await settle();
+      await send("A private question"); talk.step(fakes.runs["A private question"].id, "Reading private.txt"); await answer("A private question", "A private answer."); await finish();
+      await until("times", () => sent.some((e) => e.kind === "times" && e.sound !== undefined));
+      equal([sent.some((e) => e.what === "asked"), sent.some((e) => e.what === "done"), sent.some((e) => e.server === "mouthpiece")], [true, true, true], "the request is there");
+      equal(/private/i.test(JSON.stringify(sent)), false, "and its words are not");
+      await RealCall.ByName("main.Service.CloseDeveloper");
+      await until("end", () => !devOpen);
+    },
     "a second request, and removing it": async () => {
       await send("Run the tests"); await send("Then deploy");
       talk.accept(fakes.runs["Then deploy"].id, "queued"); await settle();

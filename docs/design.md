@@ -1,5 +1,7 @@
 # Shotcaller: a minimal UI
 
+Built as planned, with these changes: the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it.
+
 Design plan, 2026-12-24.
 
 ![The windows in light colors](images/design-light.png)
@@ -324,7 +326,7 @@ Removed: the "Test" buttons; the red dot of `#status[data-live]`; the two "Find 
 
 ## 9. Additions outside the view, and why
 
-1. **`Servers(search bool)` in Go** (`settings.go`, with a new `internal/speech` probe). The states need facts that only Go has: the token, the address rules, and `/healthz`. It returns, per kind, rows of `{name, url, saved, found, state, version, encrypted, needsToken, inUse}`. It checks `GET <base>/healthz` (no token, 2 s limit, no redirects, at most 64 bytes read, must match `ok <version>`) for every row at once, then `/v1/info` with the token for saved rows that answered. With `search`, it first runs `discover.Finder` for both kinds at once, so the whole call takes about two seconds. `TestServer` and `FindServers` stay for now and can go when nothing calls them.
+1. **`Servers(search bool)` in Go** (`settings.go`, with a new `internal/speech` probe). The states need facts that only Go has: the token, the address rules, and `/healthz`. It returns, per kind, rows of `{name, url, saved, found, state, version, encrypted, needsToken, inUse}`. It checks `GET <base>/healthz` (no token, 2 s limit, no redirects, at most 64 bytes read, must match `ok <version>`) for every row at once, then `/v1/info` with the token for saved rows that answered. With `search`, it first runs `discover.Finder` for both kinds at once, so the whole call takes about two seconds.
 2. **`discovery` in `config.Options`**, default false.
 3. **`PageState.Needs`** and the tray's text and dot.
 4. **`OpenDeveloper()`, `DeveloperOpen()`, the `developer` event**, and `discover` keeping the raw records of its last search for `FoundRecords()`.

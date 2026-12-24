@@ -132,7 +132,7 @@ export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDel
       const chip = ([kind, text]) => element("span", {className: `chip ${kind}`, textContent: text});
       const chips = r.state === "unable" ? [["warn", unable]] : r.state ? [states[r.state], ...(r.unable && !r.saved ? [["warn", unable]] : [])] : [["found", "Checking…"]];
       const tailnet = /\.ts\.net([:/]|$)/.test(r.url); // it can be found without Tailscale, but not used
-      const about = [r.name !== r.url && r.url, r.version && `version ${r.version}`, r.inUse && "in use", r.token && !r.state.includes("token") && "needs a token", r.open && "not encrypted",
+      const about = [r.name !== r.url && r.url, r.version && `version ${r.version}`, r.inUse && "in use", r.token && !["works", "needs_token", "token_refused"].includes(r.state) && "needs a token", r.open && "not encrypted",
         r.saved && r.found && "also found on this network", r.state === "unreachable" && tailnet && "Is Tailscale connected on this computer?", ["token_refused", "other"].includes(r.state) && r.problem];
       const use = async () => {
         if (!r.saved && (settings[name].token_in || r.open)) {
