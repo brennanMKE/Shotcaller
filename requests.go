@@ -20,3 +20,19 @@ func (s *Service) Dismiss(id string) {
 		s.agents.hub.Dismiss(id)
 	}
 }
+
+// Approvals lists the hosts that agents want to reach and that wait for a
+// person. An "approvals" event means that it has changed.
+func (s *Service) Approvals() []hub.Approval {
+	if s.agents == nil {
+		return []hub.Approval{}
+	}
+	return append([]hub.Approval{}, s.agents.hub.Approvals()...)
+}
+
+// Decide answers one of them. Only a click may call it, because speech can be
+// misheard. The answer holds until the run ends. It reports false when it came
+// too late.
+func (s *Service) Decide(id string, allow bool) bool {
+	return s.agents != nil && s.agents.hub.Decide(id, allow)
+}

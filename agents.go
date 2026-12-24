@@ -47,7 +47,8 @@ func startAgents(bin, dir string, hide []string, onChange func(), onAccept, onSt
 		onChange()
 	}
 	options := hub.Options{Key: key, OnChange: changed, OnAccept: onAccept, OnStep: onStep,
-		File: filepath.Join(dir, "requests.json"), OnWaiting: func() { emit("waiting", a.hub.Waiting()) }}
+		File: filepath.Join(dir, "requests.json"), OnWaiting: func() { emit("waiting", a.hub.Waiting()) },
+		OnApprovals: func() { emit("approvals", nil) }}
 	paired, err := pairing.Open(filepath.Join(dir, "runners.json"))
 	if err == nil {
 		options.Identify, options.OnHello = paired.Identify, noteHello(paired)

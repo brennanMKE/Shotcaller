@@ -124,6 +124,19 @@
       equal([visible("waiting"), fakes.waiting], [false, []], "dismissed");
       fakes.chimes = 0;
     },
+    "an agent asks for a site": async () => {
+      fakes.approvals = [{id: "a1", agent: "Elliot", runnerName: "Attic", host: "github.com"}];
+      await showApprovals(); await settle();
+      equal([visible("approvals"), document.querySelector("#approvals strong").textContent, fakes.spoken.at(-1)],
+        [true, "github.com", "I need your permission on the screen."], "asked");
+      await finish();
+      await send("Yes, allow it.");
+      equal([visible("approvals"), fakes.approvals.length], [true, 1], "words don't allow it");
+      fakes.runs["Yes, allow it."].resolve({spoken: "Fine.", full: "Fine."}); await settle(); await finish();
+      [...document.querySelectorAll("#approvals button")].find((b) => b.textContent.startsWith("Allow")).click(); await settle();
+      equal([fakes.calls.filter((c) => c[0] === "Decide").at(-1), visible("approvals")], [["Decide", "a1", true], false], "allowed");
+      fakes.chimes = 0;
+    },
     "the tray": async () => {
       equal(fakes.state, {phase: "idle", micOn: false, speaking: false, working: false}, "idle");
       actions.microphone(); await settle();

@@ -54,6 +54,7 @@ type Runner struct {
 	journal       *journal
 	attempt       context.CancelFunc // ends the present connection
 	woke          chan struct{}
+	approvalWait  time.Duration
 }
 
 type conversation struct{ agent, id string }
@@ -74,6 +75,7 @@ type run struct {
 	delivery         string
 	stopped          bool // because the person asked
 	result           *protocol.Message
+	approvals        map[string]*approval // by host
 }
 
 // New returns a runner. stateDir keeps session ids. Agents can never read it or
@@ -86,7 +88,7 @@ func New(cfg Config, stateDir string, hide []string) (*Runner, error) {
 		return nil, err
 	}
 	r := &Runner{cfg: cfg, stateDir: stateDir, hide: append(slices.Clone(hide), stateDir),
-		conversations: map[conversation]*talk{}, saved: map[string]string{}, runs: map[string]*run{}, woke: make(chan struct{}, 1)}
+		conversations: map[conversation]*talk{}, saved: map[string]string{}, runs: map[string]*run{}, woke: make(chan struct{}, 1), approvalWait: protocol.ApprovalWait}
 	var err error
 	if r.unlock, err = Lock(stateDir, lockWait); err != nil {
 		return nil, err
@@ -280,6 +282,9 @@ func (r *Runner) connect(ctx context.Context, app App) error {
 		r.mu.Lock()
 		if r.link == link {
 			r.link = nil
+			for _, run := range r.runs { // nobody can answer now
+				run.refuseAll()
+			}
 		}
 		r.mu.Unlock()
 	}()
@@ -295,6 +300,8 @@ func (r *Runner) connect(ctx context.Context, app App) error {
 			r.interrupt(m.RunID)
 		case protocol.FinishAck:
 			r.confirm(m.RunID)
+		case protocol.Decision:
+			r.decide(m.RunID, m.ApprovalID, m.Allow)
 		}
 	}
 }
@@ -382,9 +389,13 @@ func (r *Runner) talk(c conversation) (*talk, error) {
 	}
 	a := r.cfg.Agents[i]
 	t := &talk{inbox: make(chan *run, maxWaiting)}
+	var ask func(context.Context, string, string) bool
+	if a.Network == NetworkAsk {
+		ask = r.approve
+	}
 	t.session = agent.New(agent.Config{
 		CLI: a.CLI, Bin: a.bin, Env: a.env, Model: a.Model, Effort: a.Effort, Workspace: a.Workspace, Access: a.Access,
-		Instructions: a.Instructions, Hide: r.hide, Unsandboxed: r.cfg.AllowUnsandboxed,
+		Instructions: a.Instructions, Hide: r.hide, Unsandboxed: r.cfg.AllowUnsandboxed, Ask: ask,
 	}, r.saved[c.String()], agent.Events{Start: r.begin, Step: r.step, End: r.end}, func(id string) { r.save(c, id) })
 	r.conversations[c] = t
 	r.working.Go(func() {
@@ -441,6 +452,9 @@ func (r *Runner) begin(id string) error {
 func (r *Runner) interrupt(id string) {
 	r.mu.Lock()
 	run := r.runs[id]
+	if run != nil {
+		run.refuseAll()
+	}
 	if run == nil || run.result != nil {
 		r.mu.Unlock()
 		return
@@ -472,6 +486,7 @@ func (r *Runner) finish(id string, result agent.Result) {
 		return
 	}
 	run.cancel()
+	run.refuseAll()
 	m := protocol.Message{Type: protocol.Finish, RunID: id, Status: string(result.Status),
 		Spoken: protocol.Clip(result.Spoken, protocol.MaxSpoken), Full: protocol.Clip(result.Full, protocol.MaxFull),
 		Error: protocol.Clip(result.Err, protocol.MaxError)}

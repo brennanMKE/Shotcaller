@@ -50,6 +50,12 @@
     <span>Which one do you mean?</span>
     <span id="choices" class="row"></span>
   </div>
+  <section id="approvals" class="card" aria-label="Waiting for your permission" hidden>
+    <h2>Waiting for your permission</h2>
+    <ul id="approvals-list" class="plain"></ul>
+    <p id="approvals-status" role="status"></p>
+    <p class="hint">A site can receive anything the agent can read in its folder. Without a click, the answer is no after 2 minutes.</p>
+  </section>
   <section id="waiting" aria-label="Earlier requests" hidden>
     <h2>Earlier requests</h2>
     <ul id="waiting-list" class="plain"></ul>
@@ -133,6 +139,11 @@
       <select id="agent-access">
         <option value="workspace">Change files and run commands in the folder</option>
         <option value="chat">Use file tools only</option>
+      </select>
+      <label for="agent-network">Other sites</label>
+      <select id="agent-network">
+        <option value="">Refuse</option>
+        <option value="ask">Ask me each time</option>
       </select>
       <label for="agent-model">Model</label>
       <input id="agent-model" autocomplete="off" placeholder="The CLI's own choice">

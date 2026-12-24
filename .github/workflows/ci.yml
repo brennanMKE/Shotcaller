@@ -45,6 +45,16 @@ jobs:
         env:
           SHOTCALLER_LIVE_KEYCHAIN: "1"
         run: go test -run TestLive ./internal/keychain
+      - name: Test the runner's login service
+        if: runner.os != 'Windows' # there is none for Windows
+        env:
+          SHOTCALLER_LIVE_SERVICE: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo loginctl enable-linger "$USER"
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          fi
+          go test -count=1 -v -run TestLiveService .
       - name: Test the frontend
         shell: bash
         run: node --test frontend/*.test.mjs

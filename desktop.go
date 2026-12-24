@@ -245,3 +245,12 @@ func (s *Service) Notify(agent string, ok bool) error {
 	}
 	return s.desktop.notify(agent + " could not finish")
 }
+
+// NotifyApproval says that an agent waits for a click. The site is not named,
+// because a notification can be seen on a locked screen.
+func (s *Service) NotifyApproval(agent string) error {
+	if s.desktop == nil {
+		return nil
+	}
+	return s.desktop.notify(agent + " needs your permission")
+}

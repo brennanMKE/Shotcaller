@@ -5,7 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,4 +129,52 @@ func TestLiveRestart(t *testing.T) {
 		t.Fatalf("got %+v, %v", answer, err)
 	}
 	t.Log(answer.Spoken)
+}
+
+// The real Claude Code in the real sandbox reaches another site only after a
+// person allows it. macOS only: elsewhere the sandbox does not filter hosts.
+func TestLiveApproval(t *testing.T) {
+	if os.Getenv("SHOTCALLER_LIVE") == "" || runtime.GOOS != "darwin" {
+		t.Skip("set SHOTCALLER_LIVE=1 to run, on macOS")
+	}
+	home, _ := os.UserHomeDir()
+	work, err := os.MkdirTemp(home, "shotcaller-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(work)
+	a := testAgents(t, `{"agents":[{"name":"Elliot","model":"haiku","workspace":"`+work+`","network":"ask"}]}`)
+	waitUntil(t, a, "online", func(s Status) bool { return len(s.Runners) == 1 && s.Runners[0].Online })
+	s := &Service{agents: a}
+	for _, allow := range []bool{false, true} {
+		asked := map[string]bool{}
+		done := make(chan struct{})
+		var watching sync.WaitGroup
+		watching.Go(func() {
+			for {
+				for _, q := range s.Approvals() {
+					asked[q.Host] = true
+					s.Decide(q.ID, allow && q.Host == "example.com")
+				}
+				select {
+				case <-done:
+					return
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+		})
+		file := filepath.Join(work, "page.html")
+		answer, err := s.Ask(t.Context(), strconv.FormatBool(allow), "local", "Elliot", "Run exactly this command once with your shell tool, and tell me whether it worked: curl -sS -m 60 -o page.html https://example.com/")
+		close(done)
+		watching.Wait()
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := os.ReadFile(file)
+		got := strings.Contains(string(page), "Example Domain")
+		t.Logf("allow=%v: asked about %v, page saved: %v\n%s", allow, asked, got, answer.Spoken)
+		if !asked["example.com"] || got != allow {
+			t.Errorf("allow=%v: asked %v, page saved %v", allow, asked, got)
+		}
+	}
 }

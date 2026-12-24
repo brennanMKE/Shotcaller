@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Kolonnade/Karyatid/codexhome"
@@ -35,6 +36,9 @@ type Config struct {
 	Hide         []string // paths the agent must never read
 	Unsandboxed  bool     // run even without an operating system sandbox
 	Env          []string // added to the CLI's scrubbed environment
+	// Ask decides whether a turn may reach a host that is not its provider's.
+	// Nil means no. It is never called where the sandbox can't filter hosts.
+	Ask func(ctx context.Context, id, host string) bool
 }
 
 // Result is how a turn ended.
@@ -72,6 +76,8 @@ type Session struct {
 	proc    *process
 	resume  string
 	stopped bool
+
+	starting atomic.Bool // start holds mu
 }
 
 // process is one life of the CLI.
@@ -327,6 +333,8 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 	if s.proc != nil {
 		return s.proc, nil
 	}
+	s.starting.Store(true)
+	defer s.starting.Store(false)
 	c := s.cfg
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -382,11 +390,15 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 	}
 	if mech != "" {
 		spec.Outer = true
-		spec.Confine = &confine.Sandbox{
+		sandbox := &confine.Sandbox{
 			Mech: mech, Runtime: c.CLI, Home: home, Work: work, Scratch: work, State: state,
 			CodexHome: spec.CodexHome, CodexEnvHome: spec.CodexEnvHome,
 			Deny: deny, DenyHome: c.Hide, Hosts: confine.ProviderHosts(c.CLI), Keychain: true, Environ: os.Environ(),
 		}
+		if c.Ask != nil {
+			sandbox.Ask = func(ctx context.Context, host string) bool { return s.mayReach(ctx, state, host) }
+		}
+		spec.Confine = sandbox
 	}
 	p := &process{Runtime: newRuntime(), state: state, resumed: s.resume != "", joined: map[string]string{}, gone: make(chan struct{})}
 	if err := p.Start(ctx, spec); err != nil {
@@ -397,6 +409,25 @@ func (s *Session) start(ctx context.Context) (*process, error) {
 	s.proc = p
 	go s.follow(p)
 	return p, nil
+}
+
+// mayReach asks about the turn that runs now in the process with this state
+// folder. Between turns, and while the process starts, the answer is no. start
+// holds s.mu, and the CLI may wait for this answer before it is ready: that is
+// why it doesn't wait for the lock.
+func (s *Session) mayReach(ctx context.Context, state, host string) bool {
+	for !s.mu.TryLock() {
+		if s.starting.Load() || ctx.Err() != nil {
+			return false
+		}
+		time.Sleep(time.Millisecond)
+	}
+	id := ""
+	if s.proc != nil && s.proc.state == state && len(s.proc.turns) > 0 {
+		id = s.proc.turns[0]
+	}
+	s.mu.Unlock()
+	return id != "" && s.cfg.Ask(ctx, id, host)
 }
 
 var (

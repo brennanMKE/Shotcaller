@@ -168,6 +168,7 @@ export function setUpSettings({call, onChange, onAgents, onHistoryDeleted, busy}
     for (const field of ["name", "workspace", "model", "effort", "instructions"]) $(`agent-${field}`).value = agent?.[field] ?? "";
     $("agent-cli").value = agent?.cli || "claude";
     $("agent-access").value = agent?.access || "workspace";
+    $("agent-network").value = agent?.network || "";
     report("agent-status", "");
     $("agent-form").hidden = false;
     $("agent-name").focus();
@@ -201,7 +202,7 @@ export function setUpSettings({call, onChange, onAgents, onHistoryDeleted, busy}
     event.preventDefault();
     if (warning() && !await confirm(`Save ${$("agent-name").value}?${warning()}`, "Save")) return;
     const agent = {};
-    for (const field of ["name", "cli", "workspace", "access", "model", "effort", "instructions"]) agent[field] = $(`agent-${field}`).value.trim();
+    for (const field of ["name", "cli", "workspace", "access", "network", "model", "effort", "instructions"]) agent[field] = $(`agent-${field}`).value.trim();
     if (await change("SaveAgent", editing, agent)) $("agent-form").hidden = true;
   });
 

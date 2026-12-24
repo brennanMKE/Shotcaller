@@ -25,10 +25,16 @@ type Agent struct {
 	Workspace    string `json:"workspace"`
 	Access       string `json:"access,omitempty"` // workspace (default) or chat
 	Instructions string `json:"instructions,omitempty"`
+	// Network is empty, for the hosts of the CLI's provider only, or "ask", which
+	// lets the person at the app allow others one by one.
+	Network string `json:"network,omitempty"`
 
 	bin string   // for tests
 	env []string // for tests
 }
+
+// NetworkAsk is a value of Agent.Network.
+const NetworkAsk = "ask"
 
 // Config is the runner's settings file.
 type Config struct {
@@ -83,6 +89,8 @@ func (c *Config) check() error {
 			return fmt.Errorf("%s: cli must be claude, codex or opencode", a.Name)
 		case a.Access != runtime.AccessWorkspace && a.Access != runtime.AccessChat:
 			return fmt.Errorf("%s: access must be workspace or chat", a.Name)
+		case a.Network != "" && a.Network != NetworkAsk:
+			return fmt.Errorf("%s: network must be ask, or left out", a.Name)
 		case a.Workspace == "":
 			return fmt.Errorf("%s: workspace is missing", a.Name)
 		}

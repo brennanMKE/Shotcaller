@@ -51,6 +51,7 @@ Agents are defined on the computer where they run, in `runner.json`. The app can
 | `workspace` | The folder it works in. Needed |
 | `cli` | `claude` (default), `codex` or `opencode` |
 | `access` | `workspace` (default) or `chat` |
+| `network` | Leave it out to refuse every site except the CLI's own provider. `ask` shows a question in the app for each other site. macOS only: see below |
 | `model`, `effort`, `instructions` | Optional |
 
 | Access | Allows |
@@ -59,6 +60,18 @@ Agents are defined on the computer where they run, in `runner.json`. The app can
 | `chat` | File tools in the workspace only: no shell and no web. Codex keeps a sandboxed shell |
 
 The sandbox is Seatbelt on macOS and bubblewrap on Linux, where it limits files but not which hosts an agent can reach. Without a sandbox, agents do not start. `"allow_unsandboxed": true` overrides that, and is not recommended: a misheard sentence could then change anything that you can.
+
+### Other sites
+
+On macOS an agent's programs reach only its CLI's provider, so a misheard request can't push code or deploy anything. With `"network": "ask"`, the app asks before each other site, such as `github.com`. Only a click allows it, for that site and that request. Without a click within 2 minutes, or without the app, the answer is no.
+
+This does not replace the sandbox, and it has limits:
+
+- **On Linux nothing filters sites.** An agent with `workspace` access can push or deploy with whatever credentials it can read. Use `chat` access if that matters.
+- Allowing a site allows everything there: reading, pushing and deleting.
+- Nothing asks before the agent changes or deletes files in its own workspace. Use version control.
+- The CLI's own web search and page reading run at the provider for some CLIs, and are not filtered.
+- Git over SSH does not work, because only web connections can be allowed. Use HTTPS.
 
 Anyone who can speak to the app can make these agents act, so choose workspaces with that in mind.
 

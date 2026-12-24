@@ -3,7 +3,7 @@ module github.com/brennanMKE/Shotcaller
 go 1.27
 
 require (
-	github.com/Kolonnade/Karyatid v0.1.1-0.20261224005151-cdd054edc5a9
+	github.com/Kolonnade/Karyatid v0.1.1-0.20261224072151-9d2534c3b8df
 	github.com/coder/websocket v1.8.14
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/keybase/go-keychain v0.0.1

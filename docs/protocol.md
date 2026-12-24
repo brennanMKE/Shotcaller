@@ -53,9 +53,13 @@ Each is one JSON text message with a `type`. Receivers ignore fields they don't 
 | `finish` | runner | `run_id`, `status`, `spoken`, `full`, `error`, `reason`, `usage` | Once the run is `completed`, `interrupted` or `failed`. `reason` is explained below. |
 | `finish_ack` | app | `run_id` | A person has the result, or does not need it, so the runner can forget it. It can come days after `finish`. |
 | `interrupt` | app | `run_id` | Stop this run. Runs waiting in the same conversation stop too. |
+| `approval` | runner | `run_id`, `approval_id`, `host` | The agent wants to reach a host that is not on its list. Only for agents with `"network": "ask"`. |
+| `decision` | app | `run_id`, `approval_id`, `allow` | A person clicked. It holds for that host until the run ends. |
 | `ping` | both | | Every 15 seconds. After 45 seconds without a message the connection counts as lost. |
 
 A `steered` run joined the one before it. It finishes with that run's status and no answer of its own. A `queued` run waits in the runner until the one before it ends, and `interrupt` takes it back without stopping that one.
+
+The runner enforces approvals: it refuses after 2 minutes without a decision, when the connection is lost, and when the run ends or is interrupted. The app shows the agent's name from its own record of the run. A run can ask about 20 hosts at most.
 
 ## Repeats and lost connections
 

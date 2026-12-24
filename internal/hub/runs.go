@@ -228,11 +228,12 @@ func (h *Hub) answer(m protocol.Message, asked time.Time) Answer {
 // Interrupt asks the runner to stop a run. Ask returns once it has.
 func (h *Hub) Interrupt(id string) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	defer h.unlock()
 	r := h.runs[id]
 	if r == nil || r.result != nil {
 		return
 	}
+	h.dropApprovals(func(a Approval) bool { return a.RunID == id })
 	r.interrupted = true // sent again if the runner is away now
 	if to := h.runners[r.Runner]; to != nil && to.link != nil {
 		_ = to.link.Send(protocol.Message{Type: protocol.Interrupt, RunID: id})
@@ -383,7 +384,12 @@ func (h *Hub) handle(link *protocol.Link, runner string, m protocol.Message) {
 			r.accepted = true
 			step = m.Text
 		}
+	case protocol.Approval:
+		if r != nil && r.result == nil {
+			h.ask(r, m)
+		}
 	case protocol.Finish:
+		h.dropApprovals(func(a Approval) bool { return a.Runner == runner && a.RunID == m.RunID })
 		if r != nil && r.done != nil && m.Reason == protocol.NotStarted && !r.interrupted && r.sent < sends {
 			// The confirmation makes the runner forget the id first.
 			_ = link.Send(protocol.Message{Type: protocol.FinishAck, RunID: m.RunID})

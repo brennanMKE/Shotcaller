@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -26,6 +28,7 @@ const (
 	MaxError   = 2000
 	MaxName    = 100
 	MaxList    = 100
+	MaxHost    = 253
 )
 
 // Type says what a message is.
@@ -39,8 +42,13 @@ const (
 	Finish    Type = "finish"
 	FinishAck Type = "finish_ack"
 	Interrupt Type = "interrupt"
+	Approval  Type = "approval" // may the agent reach a host?
+	Decision  Type = "decision"
 	Ping      Type = "ping"
 )
+
+// ApprovalWait is how long a runner waits for a decision before it refuses.
+const ApprovalWait = 2 * time.Minute
 
 // How a runner took a run.
 const (
@@ -103,6 +111,11 @@ type Message struct {
 	// accepted
 	Delivery string `json:"delivery,omitempty"`
 
+	// approval, decision
+	ApprovalID string `json:"approval_id,omitempty"`
+	Host       string `json:"host,omitempty"`
+	Allow      bool   `json:"allow,omitempty"`
+
 	// finish
 	Status string `json:"status,omitempty"`
 	Spoken string `json:"spoken,omitempty"`
@@ -153,6 +166,7 @@ func (m Message) check() error {
 		{"build", m.Build, MaxName}, {"os", m.OS, MaxName}, {"run_id", m.RunID, MaxName},
 		{"agent", m.Agent, MaxName}, {"conversation", m.Conversation, MaxName},
 		{"delivery", m.Delivery, MaxName}, {"status", m.Status, MaxName}, {"reason", m.Reason, MaxName},
+		{"approval_id", m.ApprovalID, MaxName}, {"host", m.Host, MaxHost},
 		{"text", m.Text, MaxText}, {"spoken", m.Spoken, MaxSpoken}, {"full", m.Full, MaxFull}, {"error", m.Error, MaxError},
 	} {
 		if len(f.value) > f.max {
@@ -200,6 +214,14 @@ func (m Message) check() error {
 		if m.Status != Completed && m.Status != Interrupted && m.Status != Failed {
 			return errors.New("finish: unknown status")
 		}
+	case Approval:
+		// The app shows it to a person, so it must be a plain name.
+		if strings.ContainsFunc(m.Host, func(r rune) bool { return r <= ' ' || r > '~' }) {
+			return errors.New("approval: the host is not a plain name")
+		}
+		return errors.Join(need("run_id", m.RunID), need("approval_id", m.ApprovalID), need("host", m.Host))
+	case Decision:
+		return errors.Join(need("run_id", m.RunID), need("approval_id", m.ApprovalID))
 	case FinishAck, Interrupt:
 	default:
 		return errors.New("unknown message type")

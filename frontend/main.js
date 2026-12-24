@@ -1,5 +1,6 @@
 import {Call, Events} from "/wails/runtime.js";
 import {encodeWAV, fromBase64, toBase64} from "./audio.mjs";
+import {setUpApprovals} from "./approvals.js";
 import {checkComputer} from "./check.js";
 import {Conversation} from "./conversation.mjs";
 import {setUpHistory} from "./history.js";
@@ -74,6 +75,15 @@ function restore(c) {
 
 const runners = setUpRunners({call});
 const drawWaiting = setUpWaiting({call, stop: (id) => call("Interrupt", id)});
+const drawApprovals = setUpApprovals({call});
+
+async function showApprovals() {
+  const fresh = await drawApprovals();
+  if (!fresh.length) return;
+  speaker.say({text: phrase($("language").value || "en", "permission"), kind: "notice", fixed: true});
+  if (settings.current?.notify) call("NotifyApproval", fresh[0].agent).catch(() => {});
+}
+
 let announced = null; // answers that were waiting and have been mentioned
 
 async function showWaiting() {
@@ -401,6 +411,7 @@ Events.On("agents", () => {
   if (!$("settings").hidden) runners.load();
 });
 Events.On("waiting", showWaiting);
+Events.On("approvals", showApprovals);
 Events.On("listener", runners.load);
 Events.On("pairing", ({data}) => runners.paired(data));
 Events.On("history", ({data}) => fail(data.problem));
@@ -448,6 +459,7 @@ if (startup.autoCheck) {
   await settings.load();
   await showAgents();
   await showWaiting();
+  await showApprovals();
   const last = await call("LastConversation");
   if (last && !talk.runs.length) {
     restore(last);
