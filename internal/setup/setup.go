@@ -82,7 +82,7 @@ func (p Program) run(ctx context.Context, each func(line), args ...string) error
 	cmd := exec.CommandContext(ctx, p.Path, args...)
 	cmd.Dir = os.TempDir()
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = 15 * time.Second
+	cmd.WaitDelay = 90 * time.Second // it can have to put an older server back first
 	notes := &tail{}
 	cmd.Stderr = notes
 	out, err := cmd.StdoutPipe()

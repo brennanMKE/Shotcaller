@@ -10,6 +10,10 @@
 #                 rebuild. A disk image uses "Developer ID Application".
 # NOTARY_PROFILE  notarytool keychain profile. Only when it is set does the
 #                 script send the disk image to Apple and staple the tickets.
+#
+# EARSHOT_PROGRAM and MOUTHPIECE_PROGRAM
+#                 the servers' own programs for Apple Silicon. With both, the app
+#                 can install the speech servers on the Mac where it runs.
 set -eu
 cd "$(dirname "$0")/.."
 target=${1:-app}
@@ -42,6 +46,15 @@ export MACOSX_DEPLOYMENT_TARGET=13.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.
 export GOOS=darwin GOARCH=arm64 CGO_ENABLED=1
 go build -trimpath -tags production -o "$app/Contents/MacOS/Shotcaller" .
 go build -trimpath -o "$app/Contents/MacOS/shotcaller-runner" ./cmd/shotcaller-runner
+if [ -n "${EARSHOT_PROGRAM:-}" ] && [ -n "${MOUTHPIECE_PROGRAM:-}" ]; then
+  for file in "$EARSHOT_PROGRAM" "$MOUTHPIECE_PROGRAM"; do
+    [ "$(lipo -archs "$file")" = arm64 ] || { echo "$file is not a program for Apple Silicon" >&2; exit 2; }
+  done
+  install -m 755 "$EARSHOT_PROGRAM" "$app/Contents/MacOS/earshot"
+  install -m 755 "$MOUTHPIECE_PROGRAM" "$app/Contents/MacOS/mouthpiece"
+else
+  echo "Without the speech servers' programs, so this app can't install them."
+fi
 chmod -R u=rwX,go=rX "$app" # for every account on the Mac, whatever the umask here
 
 # Always the hardened runtime, so that a build for this Mac behaves like a
@@ -55,6 +68,9 @@ sign() {
   fi
 }
 sign --options runtime --identifier co.sstools.Shotcaller.runner "$app/Contents/MacOS/shotcaller-runner"
+for server in earshot mouthpiece; do
+  [ ! -e "$app/Contents/MacOS/$server" ] || sign --options runtime --identifier "co.sstools.Shotcaller.$server" "$app/Contents/MacOS/$server"
+done
 sign --options runtime --entitlements build/darwin/app.entitlements "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"
