@@ -66,7 +66,6 @@ main { flex: 1; min-height: 0; }
 #talk { height: 100%; display: flex; flex-direction: column; }
 #stream { flex: 1; min-height: 0; overflow: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; }
 #stream:focus-visible { outline-offset: -2px; }
-#guide { padding: 14px; gap: 12px; }
 #log { display: grid; gap: 12px; }
 #log > li { display: grid; gap: 4px; }
 #log .you, #log .agent, #partial { max-width: 88%; padding: 8px 11px; border-radius: 10px; overflow-wrap: anywhere; word-break: keep-all; }
@@ -122,14 +121,18 @@ code, pre { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 @keyframes nudge { 50% { transform: translateX(2px); } }
 
 /* The first run */
-#steps { display: grid; gap: 10px; counter-reset: step; }
-#steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px 10px; counter-increment: step; color: var(--muted); }
+body[data-setup] :is(#dock, .in-talk) { display: none; } /* they can't be used yet */
+body[data-setup][data-shown="talk"] .bar { justify-content: flex-end; }
+#guide { display: grid; gap: 14px; }
+#guide h2 { font-size: 24px; }
+#steps { display: grid; gap: 8px; counter-reset: step; }
+#steps li { grid-template-columns: 26px minmax(0, 1fr); gap: 6px 12px; counter-increment: step; color: var(--muted); border-color: var(--line); }
 #steps li::before { content: counter(step); width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--edge); display: grid; place-items: center; font-size: 13px; font-weight: 600; }
 #steps li[data-done]::before { content: "✓"; background: var(--good); border-color: var(--good); color: var(--bg); }
-#steps li[data-now] { color: var(--ink); }
+#steps li[data-now] { color: var(--ink); border-color: var(--edge); }
 #steps li[data-now]::before { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 #steps span { align-self: center; font-weight: 600; }
-.todo { grid-column: 2; display: grid; gap: 6px; }
+.todo { grid-column: 2; display: grid; gap: 10px; }
 
 /* History and Settings */
 #history, #settings { height: 100%; overflow: auto; grid-auto-rows: max-content; padding: 14px 12px 20px; display: grid; gap: 12px; align-content: start; }

@@ -101,6 +101,7 @@ export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDel
           drawServer(name);
           look();
         }), {className: "small"})),
+        element("p", {id: `${name}-token-help`, className: "hint", textContent: `Whoever runs the ${title} server creates a token for you. It can't be looked up here. A server on this computer may work without one.`}),
         field("address", {placeholder: example, ariaLabel: `Address of ${title}`}, "Add"));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -116,7 +117,7 @@ export function setUpSettings({call, onServers, onChange, onAgents, onHistoryDel
     const {token_in, token_file} = settings[name];
     $(`${name}-saved`).textContent = {file: `The token is in ${token_file}`, keychain: "A token is in the keychain."}[token_in] ?? "No token is saved.";
     $(`${name}-remove`).hidden = $(`${name}-change`).hidden = !token_in;
-    $(`${name}-token-row`).hidden = Boolean(token_in) && !changing[name];
+    $(`${name}-token-row`).hidden = $(`${name}-token-help`).hidden = Boolean(token_in) && !changing[name];
     drawRows(name);
   }
 

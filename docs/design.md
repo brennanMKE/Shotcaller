@@ -1,6 +1,6 @@
 # Shotcaller: a minimal UI
 
-Built as planned, with these changes: the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it.
+Built as planned, with these changes: until setup is done, the main window shows only the guide, with three steps (agent, speech servers, microphone) and without the controls that can't work yet, and the guide returns when there is no agent; the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it.
 
 Design plan, 2026-12-24.
 

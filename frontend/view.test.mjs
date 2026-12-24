@@ -18,7 +18,7 @@ test("the dock shows the most important state", () => {
     [{phase: "idle"}, "Checking", "You will hear two short sets of tones."],
     [{checking: false}, "Starting", "Waiting for the microphone…"],
     [{microphone: "on", phase: "listening"}, "Listening", "The microphone is on."],
-    [{microphone: "off", phase: "idle"}, "Not set up yet", "Step 2 of 4"],
+    [{microphone: "off", phase: "idle"}, "Not set up yet", ""],
     [{setup: 0}, "Needs you", "An earlier request has ended."],
     [{ended: false, trouble: {deaf: true, text: "No Earshot"}}, "Not ready", "No Earshot"],
     [{phase: "listening"}, "Not ready", "No Earshot"],

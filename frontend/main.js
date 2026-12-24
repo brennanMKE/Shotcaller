@@ -180,7 +180,7 @@ function draw() {
   $("listen").textContent = holding ? (on ? "Talk now" : talk.microphone === "waiting" ? "Wait…" : "Hold to talk") :
     on ? (manual && talk.hearing ? "Stop and send" : "Stop listening") : "Start listening";
   $("listen").setAttribute("aria-pressed", String(on));
-  $("listen").disabled = checking || (!holding && talk.microphone === "waiting") || (Boolean(setup) && !on && !chosen()?.online);
+  $("listen").disabled = checking || (!holding && talk.microphone === "waiting") || (!on && !chosen()?.online);
   $("mode").disabled = checking;
   $("fix").hidden = !bad;
   $("done").hidden = !talk.hearing || holding || manual;
@@ -322,8 +322,7 @@ async function showAgents() {
   const online = agents.runners.some((r) => r.online);
   let note = "";
   if (agents.problem) note = agents.problem;
-  else if (online && !count) note = "No agent is set up. Add one in Settings.";
-  else if (!online) note = "Starting the runner…";
+    else if (!online) note = "Starting the runner…";
   $("agents").textContent = note;
   $("agents").toggleAttribute("data-error", Boolean(agents.problem));
   drawGuide();
@@ -332,32 +331,40 @@ async function showAgents() {
 
 const works = {earshot: false, mouthpiece: false, microphone: false};
 
-let setup = 0; // the step of the first-run guide that comes next; 0 without a guide
+let setup = 0; // the step of the first-run guide that comes next; 0 if none is missing
 
-// The first-run guide, until the person closes it.
+// The first-run guide: until the person closes it, and whenever there is no agent.
+// Only what is missing is on the screen; the controls come when they can be used.
 function drawGuide() {
-  const open = settings.current && !settings.current.setup_done;
+  const none = agents.runners.some((r) => r.online) && !everyAgent().length;
+  const open = Boolean(settings.current) && (!settings.current.setup_done || none);
   $("guide").hidden = $("guide-back").hidden = !open;
   setup = 0;
-  if (!open) return;
   const ready = Boolean(chosen()?.online);
-  const steps = {
-    servers: [works.earshot && works.mouthpiece, "Both speech servers work.", "Find the speech servers"],
-    microphone: [works.microphone, "The microphone works.", "Allow the microphone"],
-    agent: [ready, `${chosen()?.agent} is ready.`, "Add an agent"],
-    hello: [talk.runs.some((r) => r.answer), "The agent has answered.", "Ask the agent to say hello"],
-  };
-  setup = Object.values(steps).findIndex(([done]) => !done) + 1;
-  $("guide-back").querySelector("span").textContent = setup ? `Next, step ${setup} of 4: ${Object.values(steps)[setup - 1][2]}` : "Everything is set up.";
-  for (const [i, [name, [done, yes, no]]] of Object.entries(steps).entries()) {
-    const step = $(`step-${name}`);
-    step.toggleAttribute("data-done", done);
-    step.toggleAttribute("data-now", i + 1 === setup);
-    step.querySelector("span").textContent = done ? yes : no;
-    step.querySelector(".todo").hidden = i + 1 !== setup;
+  if (open) {
+    const steps = [
+      ["agent", ready, `${chosen()?.agent} is ready`, "Add an agent"],
+      ["servers", works.earshot && works.mouthpiece, "It can hear and speak", "Connect the speech servers"],
+      ["microphone", works.microphone, "The microphone works", "Allow the microphone"],
+    ];
+    setup = steps.findIndex(([, done]) => !done) + 1;
+    for (const [i, [name, done, yes, no]] of steps.entries()) {
+      const step = $(`step-${name}`);
+      step.toggleAttribute("data-done", done);
+      step.toggleAttribute("data-now", i + 1 === setup);
+      step.querySelector("span").textContent = done ? yes : no;
+      step.querySelector(".todo").hidden = i + 1 !== setup;
+    }
+    const left = steps.filter(([, done]) => !done).length;
+    $("guide-intro").textContent = !left ? `Everything is ready. Select Start listening and say something to ${chosen()?.agent}.` :
+      `Say what you want, and hear the answer. ${left === 1 ? "One thing is" : `${{2: "Two", 3: "Three"}[left]} things are`} missing:`;
+    $("guide-back").querySelector("span").textContent = setup ? `Next: ${steps[setup - 1][3]}` : "Everything is ready.";
   }
-  $("hello").disabled = !ready;
-  $("setup-done").textContent = Object.values(steps).every(([done]) => done) ? "Done" : "Close this guide";
+  $("hello").hidden = !open || Boolean(setup);
+  // Without the speech servers and the microphone, a person can still type.
+  $("setup-done").hidden = !open || !ready;
+  $("setup-done").textContent = setup ? "Skip this and type" : "Done";
+  document.body.toggleAttribute("data-setup", Boolean(setup));
 }
 
 const listener = new Listener({

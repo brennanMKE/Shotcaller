@@ -36,15 +36,15 @@
 <main>
 <section id="talk" aria-label="Talk">
   <div id="stream" role="region" aria-label="Conversation" tabindex="0">
-    <section id="guide" class="card" aria-label="Set up Shotcaller" hidden>
-      <h2>Set up Shotcaller</h2>
+    <section id="guide" aria-label="Set up Shotcaller" hidden>
+      <h2>Talk to your agents</h2>
+      <p id="guide-intro"></p>
       <ol id="steps">
-        <li id="step-servers"><span></span> <div class="todo"><p class="hint">Earshot hears you and Mouthpiece speaks. They run on a Mac of yours.</p><div class="row"><button id="guide-find" type="button" class="small primary">Look on this network</button> <button type="button" class="small" data-open="servers">Type an address</button></div><p class="hint">Your computer may ask whether Shotcaller may find devices on your local network. Allow it.</p></div></li>
-        <li id="step-microphone"><span></span> <div class="todo"><button id="allow" type="button" class="small primary">Allow the microphone</button></div></li>
-        <li id="step-agent"><span></span> <div class="todo"><p class="hint">And the folder it works in.</p><button type="button" class="small primary" data-open="agents-section">Add an agent</button></div></li>
-        <li id="step-hello"><span></span> <div class="todo"><button id="hello" type="button" class="small primary">Say hello</button></div></li>
+        <li id="step-agent" class="card"><span></span> <div class="todo"><p class="hint">An agent is Claude Code, Codex or OpenCode, with a name and a folder to work in.</p><button type="button" class="primary" data-open="agents-section">Add an agent</button></div></li>
+        <li id="step-servers" class="card"><span></span> <div class="todo"><p class="hint">Earshot writes down what you say, and Mouthpiece reads the answers aloud. Both run on a Mac of yours. When you look for them, your computer may ask about devices on your local network. Allow it.</p><div class="row"><button id="guide-find" type="button" class="primary">Look on this network</button> <button type="button" data-open="servers">Type an address</button></div></div></li>
+        <li id="step-microphone" class="card"><span></span> <div class="todo"><p class="hint">It is on only after you select Start listening.</p><button id="allow" type="button" class="primary">Allow the microphone</button></div></li>
       </ol>
-      <button id="setup-done" class="small quiet" type="button">Close this guide</button>
+      <div class="row"><button id="hello" type="button" class="primary">Say hello to it</button> <button id="setup-done" type="button">Close this guide</button></div>
     </section>
     <ul id="log"></ul>
     <p id="partial" hidden></p>

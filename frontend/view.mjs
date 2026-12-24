@@ -14,7 +14,7 @@ export function shown({phase, wrong, needs, step, checking, microphone, holding,
   if (microphone === "waiting") return now("off", "Starting", "Waiting for the microphone…");
   const silent = trouble && !trouble.deaf && trouble.text;
   if (phase === "listening") return trouble?.deaf ? now("off", "Not ready", trouble.text) : now("listening", "Listening", silent || "The microphone is on.");
-  if (setup) return now("off", "Not set up yet", `Step ${setup} of 4`);
+  if (setup) return now("off", "Not set up yet");
   if (ended) return now("needs", "Needs you", "An earlier request has ended.");
   if (trouble?.deaf) return now("off", "Not ready", trouble.text);
   return now("off", "Not listening", silent || (holding ? "Hold the button or the space bar." : trouble === null ? "Ready. The speech servers answer." : ""));
