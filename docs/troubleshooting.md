@@ -22,6 +22,15 @@ The main window says when a speech server does not answer. **Settings > Speech s
 - **Look on this network finds nothing:** the server must be on the same local network and announce itself, which older versions don't do and a server that listens only on `127.0.0.1` can't. Type the address over Tailscale. On a Mac, Shotcaller needs System Settings → Privacy & Security → Local Network. A firewall can also keep the answers away.
 - **The address is refused:** only private and Tailscale addresses are allowed.
 
+## Set up on this Mac
+
+It can be stopped, and the app can be closed: the next try goes on where it was.
+
+- **It isn't offered:** it needs a Mac with Apple Silicon and macOS 14 or later, and the released app. Use the servers on another Mac instead.
+- **It says there is no internet, or not enough space:** correct that and try again. It needs about 1.9 GB for the download, and more to unpack it.
+- **It says that another program uses the port:** something else already answers at port 8090 or 8091, for example an Earshot that you started yourself. Stop that one, or use it: type its address in Settings.
+- **To start over:** Settings > Speech servers > **On this Mac** > **Remove from this Mac**, then set it up again.
+
 ## Settings
 
 - **The settings file has a mistake:** what is wrong gets its default, and the rest still counts. If the file is not JSON at all, for example because a comma is missing, nothing in it counts and nothing can be saved: correct it, or move it away. Otherwise the first save keeps the old file as `config.json.bak`.

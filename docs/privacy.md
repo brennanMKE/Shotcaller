@@ -17,6 +17,8 @@ Shotcaller has no server of its own, no account, and sends no statistics. It tal
 
 **Tokens** for the speech servers are kept in the system's keychain or in a file that you name. On Linux a file is safer, because agents can reach the keychain there.
 
+**Set up on this Mac** downloads what the speech servers need from GitHub, the Python Package Index and Hugging Face. Nothing you say goes there. The two servers then run on this Mac, start when you sign in, and answer only this Mac. The app makes a token for each and keeps it in a file that only you can read. **Remove from this Mac** in Settings takes all of it away again.
+
 ## What an agent can do
 
 A runner starts agents only in the folders that the owner of that computer chose. The app cannot change that from another computer. [Karyatid](https://github.com/Kolonnade/Karyatid)'s sandbox limits an agent to its folder, and hides Shotcaller's settings and common places for secrets.

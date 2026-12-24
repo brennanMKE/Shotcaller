@@ -28,6 +28,8 @@ Before you start: Earshot and Mouthpiece run, and Settings says "Works" for both
 | Pair a runner on another computer, following [runner.md](runner.md) only | Work without help | #0015, #0016 |
 | Restart that computer, and sign in if it is a Mac | Have its agents back by itself | #0019 |
 | Start the app with `--config` and a file in a new folder, and follow the guide in the app | Lead to a spoken request in a few minutes | #0021 |
+| On a Mac that never had the speech servers, open the app and select **Set up on this Mac** | Install them, with a time left that is about right, and lead to a spoken request. Best on macOS 14 or 15, with 8 GB, or on a slow connection | #0041 |
+| In a language other than English and Korean, that you speak well: ask something, let it work for a minute, say "stop", and make something fail | Sound right, and say nothing wrong or odd itself | #0042 |
 | Turn on VoiceOver, make one request, allow a site, and go through the list of speech servers | Say each change once, and name every button | #0023, #0037 |
 
 If a sentence is cut off, or a noise becomes a request, note which one, and roughly how loud the room was. The limits can be changed, but nobody has measured them with a real voice yet.

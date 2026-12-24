@@ -1,14 +1,14 @@
 # Shotcaller: a minimal UI
 
-Built as planned, with these changes: until setup is done, the main window shows only the guide, with three steps (agent, speech servers, microphone) and without the controls that can't work yet, and the guide returns when there is no agent; the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it; the colors are paler, and a person can choose among five themes, light or dark (#0040, section 2).
+Built as planned, with these changes: until setup is done, the main window shows only the guide, with three steps (agent, speech servers, microphone) and without the controls that can't work yet, and the guide returns when there is no agent; the dock also says whether the speech servers answer (#0038); a request is sent a quarter second after its words, or with the button (#0039), so there is no **Send after a pause of**; saved servers are looked at every minute, and the network also at the start once a person has asked for it; the colors are paler, and a person can choose among five themes, light or dark (#0040, section 2); on a Mac the guide can install the speech servers itself, with progress and the time left (#0041, section 5).
 
 Design plan, 2026-12-24.
 
-![The windows in light colors](images/design-light.png)
+![Ten screens of the app in light colors](images/design-light.png)
 
-![The windows in dark colors](images/design-dark.png)
+![Ten screens of the app in dark colors](images/design-dark.png)
 
-Both pictures show the colors from before #0040.
+Both pictures show the app as it is, with example content. Top: not listening, listening, hearing, working, speaking. Bottom: needs permission, a turn that failed, setup on this Mac, and Settings with the speech servers and the colors.
 
 ## 1. Principles
 
@@ -190,6 +190,8 @@ A new container `#attention` between `#log` and the dock holds, in this order: `
 - The tray says so: `PageState` gets `needs bool`; `trayStatus` returns "Needs you, microphone on/off"; the tray icon gets a small filled dot at the top right. The window is not shown by itself: the spoken notice and the notification do that job today, and stay.
 
 ## 5. First run
+
+**As built (#0041).** The guide has three steps: voice, agent, microphone. On a Mac that can run the servers, the voice step offers **Set up on this Mac** and says the size of the download before anything starts. While it runs, it shows a bar, how much is downloaded and about how long it still takes, and the next step is already open. It can be stopped, and goes on where it was. **Use another Mac that has them** leads to the search. The same card is in Settings under **On this Mac**, where the servers can also be removed. The rest of this section is the first plan.
 
 `#guide` shows while `setup_done` is false, as today, at the top of the conversation. The same four steps and ids. Step 1 changes: it starts a search.
 
