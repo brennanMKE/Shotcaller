@@ -68,7 +68,8 @@ On macOS an agent's programs reach only its CLI's provider, so a misheard reques
 This does not replace the sandbox, and it has limits:
 
 - **On Linux nothing filters sites.** An agent with `workspace` access can push or deploy with whatever credentials it can read. Use `chat` access if that matters.
-- Allowing a site allows everything there: reading, pushing and deleting.
+- Allowing a site allows everything there: reading, pushing and deleting. It covers whatever computer the name leads to, also on your own network.
+- Only new connections are asked about. One that a program of the agent keeps open can go on after the request, until that program ends.
 - Nothing asks before the agent changes or deletes files in its own workspace. Use version control.
 - The CLI's own web search and page reading run at the provider for some CLIs, and are not filtered.
 - Git over SSH does not work, because only web connections can be allowed. Use HTTPS.
@@ -76,8 +77,6 @@ This does not replace the sandbox, and it has limits:
 An agent without work for 30 minutes is ended, along with programs it left running. The next request goes on with the same conversation.
 
 Anyone who can speak to the app can make these agents act, so choose workspaces with that in mind.
-
-You allow a name, not an address: it covers whatever computer that name leads to, also on your own network. The permission is for new connections during that request. A connection that a program of the agent keeps open can go on after it, until the program ends or the agent has had nothing to do for 30 minutes.
 
 ## Let runners connect
 
