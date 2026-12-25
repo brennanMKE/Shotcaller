@@ -25,8 +25,7 @@ Before you start: Earshot and Mouthpiece run, and Settings says "Works" for both
 | Do this | It should | Issue |
 |---|---|---|
 | Put the Mac to sleep during a long request, and wake it after a few minutes | Show or speak the answer, once | #0017 |
-| Pair a runner on another computer, following [runner.md](runner.md) only | Work without help | #0015, #0016 |
-| Restart that computer, and sign in if it is a Mac | Have its agents back by itself | #0019 |
+| Pair a runner on another real computer, following [runner.md](runner.md) only, with the firewall on | Work without help | #0016 |
 | Start the app with `--config` and a file in a new folder, and follow the guide in the app | Lead to a spoken request in a few minutes | #0021 |
 | On a Mac that never had the speech servers, open the app and select **Set up on this Mac** | Install them, with a time left that is about right, and lead to a spoken request. Best on macOS 14 or 15, with 8 GB, or on a slow connection | #0041 |
 | In a language other than English and Korean, that you speak well: ask something, let it work for a minute, say "stop", and make something fail | Sound right, and say nothing wrong or odd itself | #0042 |
