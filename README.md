@@ -32,7 +32,7 @@ Earshot and Mouthpiece need an Apple Silicon Mac. The app reaches them over the 
 ## What you need
 
 - A Mac with macOS 13 or later and Apple Silicon, a PC with Windows 10 or later, or Ubuntu 24.04, for the app.
-- For the voice, a Mac with Apple Silicon and macOS 14 or later, with 8 GB of memory or more. It can be the same Mac, and the app can install the two servers there. Shotcaller 0.1.0 is made for [Earshot 0.1.0](https://github.com/brennanMKE/Earshot/releases/tag/v0.1.0) and [Mouthpiece 0.1.0](https://github.com/brennanMKE/Mouthpiece/releases/tag/v0.1.0). It reaches them only at private or Tailscale addresses.
+- For the voice, a Mac with Apple Silicon and macOS 14 or later, with 8 GB of memory or more. It can be the same Mac, and the app can install the two servers there. Shotcaller 0.1.0 is made for [Earshot 0.2.0](https://github.com/brennanMKE/Earshot/releases/tag/v0.2.0) and [Mouthpiece 0.2.0](https://github.com/brennanMKE/Mouthpiece/releases/tag/v0.2.0). It reaches them only at private or Tailscale addresses.
 - Claude Code, Codex or OpenCode 2.6 or later, signed in, on the computer where agents work. On Windows that has to be [another computer](docs/runner.md).
 
 ## Your first conversation
